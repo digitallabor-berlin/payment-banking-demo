@@ -1,13 +1,20 @@
 # Payment Banking Demo
 
-Two demo applications showing an EUDI wallet used as a **payment instrument**,
-built against the [`foundry`](../foundry) issuer/verifier service.
+Demo applications showing an EUDI wallet in use — as a **payment instrument**
+and as an **age proof** — built against the [`foundry`](../foundry)
+issuer/verifier service where they talk to it.
 
 - **`apps/bank`** — online banking. Issues an EMVCo Digital Payment Credential
   (`com.emvco.dpc.card`) into a user's EUDI wallet.
 - **`apps/merchant`** — web shop. Requests that credential at checkout with
   `transaction_data` amount binding, verifies it through `foundry`, then
   settles by debiting the bank over its REST API.
+- **`apps/ardav`** — ARD Videothek. A film catalogue (live from
+  MediathekViewWeb, with optional TMDB posters and ratings) that asks for a
+  wallet age proof before playing a title rated 16 or older. It has no database
+  and does not use `foundry` yet: the age check still goes through the Silver
+  Bullet API and the wallet's answer is accepted without verification. See
+  [`apps/ardav/AGENTS.md`](apps/ardav/AGENTS.md).
 
 Design: [`docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md`](docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md)
 
@@ -27,7 +34,7 @@ cp apps/bank/.env.example apps/bank/.env.local
 cp apps/merchant/.env.example apps/merchant/.env.local
 pnpm migrate
 pnpm seed
-pnpm dev          # bank on :3001, merchant on :3000
+pnpm dev          # bank on :3001, merchant on :3000, ardav on :3002
 ```
 
 Sign in at <http://localhost:3001/login> with **anna / demo1234** or
@@ -42,8 +49,8 @@ fixtures, which is how you return the demo to a clean state between runs.
 |---|---|
 | `pnpm dev` | Every app in parallel, prefixed output |
 | `pnpm build` | Production build of every app |
-| `pnpm migrate` | Apply migrations to every app's database |
-| `pnpm seed` | Reset every app's database to fixtures |
+| `pnpm migrate` | Apply migrations to every app's database (ardav has none) |
+| `pnpm seed` | Reset every app's database to fixtures (ardav has none) |
 | `pnpm check` | Typecheck plus tests across the workspace |
 
 ## Deployment contract
@@ -98,10 +105,23 @@ a real podman container while building this deployment contract.
 The merchant has no `SESSION_SECRET` because it has no login — the shop is
 anonymous until checkout, and the cart lives in the browser's `localStorage`.
 
+### ARD Videothek environment
+
+ardav needs no `.env.local` to run: nothing is required.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `PORT` | no | `3002` (`pnpm dev` and `pnpm start`) | Listen port |
+| `AGE_VERIFICATION_REQUEST_URL` | no | `https://silver-bullet-api.digitallabor.dev/api/requests/age-verification` | Endpoint the **browser** POSTs `{ requiredAge }` to for a signed OpenID4VP request |
+| `TMDB_API_KEY` | no | — | Without it browse shows the built-in fallback list and search shows live titles with guessed ratings; with it browse is live and ratings come from TMDB first |
+
+Put real values in `apps/ardav/.env.local`, never in source.
+
 ### Building the image
 
 There is **one** `Dockerfile`, at the repository root, and it produces **one**
-image containing both apps. The entrypoint argument selects which one a
+image containing both apps. `apps/ardav` is **not in the image yet**, and the
+entrypoint does not accept it. The entrypoint argument selects which one a
 container runs. The build context is the repository root, because a pnpm
 workspace build needs the root manifests and the `packages/` sources. Use
 `podman` (docker is not installed here); the CLIs are drop-in for this

@@ -2,12 +2,15 @@
 
 Instructions for AI agents working in this repository. Read this before making
 changes. Per-app specifics live in `apps/bank/AGENTS.md` and
-`apps/merchant/AGENTS.md`.
+`apps/merchant/AGENTS.md` and `apps/ardav/AGENTS.md`.
 
 ## What this is
 
-A demo proving the EUDI wallet works as a **payment instrument**. Two Next.js
-apps talk to an external Rust issuer/verifier (`foundry`, at `../foundry`):
+The home for every s-you wallet showcase, so that a change to `foundry` or its
+client lands in one place. The first is a demo proving the EUDI wallet works as a
+**payment instrument**; the third app, `apps/ardav`, is an age-verification
+showcase (see below). The payment flow is two Next.js apps that talk to an
+external Rust issuer/verifier (`foundry`, at `../foundry`):
 
 1. `apps/bank` issues an EMVCo Digital Payment Credential (`com.emvco.dpc.card`)
    into a user's wallet.
@@ -18,14 +21,21 @@ apps talk to an external Rust issuer/verifier (`foundry`, at `../foundry`):
 `credential_id` is the join key between the two apps. The bank is the **sole
 owner** of credential state — the merchant never persists it.
 
+`apps/ardav` is the ARD Videothek age-verification demo, moved in from
+`../ardav` (a Vite + Supabase app) on 2026-12-02. It has no database and does
+**not** use `foundry` yet: the browser asks the Silver Bullet API for a signed
+request and accepts the wallet's answer unverified. Connecting it to
+`@demo/foundry-client` is the next session's work and the reason for the move.
+
 ## Layout
 
 ```
-Dockerfile          ONE image containing BOTH apps (see below)
+Dockerfile          ONE image containing bank and merchant (ardav is not in it yet)
 docker-entrypoint.sh  Takes `bank` or `merchant`; anything else exits 64
 .dockerignore       Must live here, at the build-context root
 apps/bank/          Next.js 15, port 3001, English by default + German switcher
 apps/merchant/      Next.js 15, port 3000, English UI
+apps/ardav/         Next.js 15, port 3002, German UI, no database
 packages/foundry-client/   Typed client for foundry's admin API
 packages/ui/        Shared hooks + QrCanvas (NOT shared design tokens)
 docs/superpowers/specs/    Design spec — the source of truth
@@ -46,15 +56,39 @@ Run from the repo root. `pnpm`, never `npm`.
 
 | Command | Effect |
 | --- | --- |
-| `pnpm dev` | Both apps in parallel, prefixed output |
-| `pnpm check` | `typecheck && test` across all 4 projects — **the gate** |
-| `pnpm migrate` | Apply migrations to both databases |
-| `pnpm seed` | Reset both databases to fixtures (idempotent, destructive) |
-| `pnpm build` | Production build of both apps |
+| `pnpm dev` | All three apps in parallel, prefixed output |
+| `pnpm check` | `typecheck && test` across all 5 projects — **the gate** |
+| `pnpm migrate` | Apply migrations to both databases (ardav has none) |
+| `pnpm seed` | Reset both databases to fixtures (idempotent, destructive; ardav has none) |
+| `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1334 tests** (986 bank + 295 merchant + 16 foundry-client + 37 ui), measured
-2026-11-02.
+**1420 tests** (986 bank + 295 merchant + 86 ardav + 16 foundry-client + 37 ui),
+measured 2026-12-02.
+
+That was **1334** before the ARD Videothek move, and for the fourth time
+running every one of the four figures this file asserted was correct (986, 295,
+16, 37 — measured at both ends, so nothing is projected). It added **86**, all
+in the new `apps/ardav`: 6 in `env.test.ts`, 7 in `lib/titles.test.ts`, 7 in
+`lib/age-guess.test.ts`, 11 in `lib/tmdb.test.ts`, 15 in
+`lib/mediathek.test.ts`, 12 in `lib/catalogue.test.ts`, 3 in
+`app/api/movies/route.test.ts`, 9 in `lib/client-catalogue.test.ts`, 7 in
+`lib/age.test.ts` and 9 in `lib/age-verification-error.test.ts`.
+6+7+7+11+15+12+3+9+7+9 = 86 = 1334 → 1420, and the per-task running totals
+(20, 31, 46, 61, 86) agree with it.
+
+Three things that number hides. Every one of the 86 was red only because its
+module did not exist yet, so none of them proves a *behaviour* was red-then-green
+in the way the `dcSubmitted` entry below means; the ones that carry weight are
+the pinned decisions — the rating rule `tmdb certification || keyword guess`,
+the browse/search poster rule, the whole-catalogue fallback and the 5-at-a-time
+TMDB batching. Nothing in `.tsx` or CSS is covered (every vitest project is
+`environment: "node"`), so all of `apps/ardav/src/components`, the hook, the
+Tailwind 3→4 translation in `globals.css` and `public/kein-bild.svg` rest on
+a browser check the agent could not run — there is no Chrome in the dev
+container (see Known-unverifiable). And the keyword lists in `age-guess.ts` and
+both fallback lists were verified by comparing against `../ardav`
+programmatically, not by a test.
 
 That was **1323** before the iPad QR fix, and for the third time running every
 one of the four figures this file asserted was correct, so nothing had to be
@@ -1538,6 +1572,12 @@ them without reading the linked reasoning first.
   `/repo/node_modules` drops them and `next build` cannot resolve `@demo/ui`.
   Do not "optimise" this back into a separate deps stage.
 
+  **`apps/ardav` is not in that image yet.** The entrypoint rejects it (exit 64)
+  and no deployment manifest runs it. The Dockerfile builds per package with
+  `--filter`, so having the app in the workspace does not break the image
+  build; adding it to the image is a separate change. ardav has no required env
+  var, so the build-stage `ENV` block would need no edit for it.
+
 - **Adding a no-default env var means editing the Dockerfile's build-stage
   `ENV` block too.** `env.ts` validates at import time and `**/.env.local` is
   dockerignored, so that block is the only thing satisfying required variables
@@ -2677,6 +2717,25 @@ they throw, which is what exercised the fallback paths. So no wallet has ever
 returned a `DigitalCredential`, no response has ever been relayed to
 `/dc-api-response`, and `submitDcApiResponse` has never been called against a
 real foundry.
+
+**ARD Videothek (`apps/ardav`), as of 2026-12-02.** The wallet step has never
+been exercised from this repo and the agent could not open the app in a
+browser: the dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a
+macOS path. What *was* verified, against real services: `GET /api/movies` under
+`pnpm dev` with no TMDB key returned 150 live titles from mediathekviewweb.de
+for `search=Tatort`, rated 16 and 6 by the keyword guess; the unit suite
+(86 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green. **Not
+verified by the agent:** any rendered screen, the age-chip filter, the detail
+and age-check sheets, the player, the side-by-side look against `../ardav`, TMDB
+(no key available — the poster and certification path ran only against stubs),
+and the Silver Bullet leg.
+
+The Silver Bullet leg is unobserved from here in the same sense as everything
+above: no wallet has answered it, and the app **accepts any answer without
+verifying it**. The expected local outcome is the failed sheet, because Silver
+Bullet's signed request names the origins it may be used from and
+`localhost:3002` is almost certainly not among them. That is recorded, not worked
+around.
 
 ## foundry
 
