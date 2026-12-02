@@ -53,7 +53,11 @@ function, built from small tested `.ts` modules in `src/lib/`:
   for browse), the per-query error swallowing, and the normalisation (under 30
   minutes dropped, nine series patterns dropped, duplicates dropped, 150 cap).
 - `tmdb.ts` — the optional poster and certification lookup. Every failure
-  (non-2xx, rate limit, throw, no match) yields an empty result, never an error.
+  (non-2xx, rate limit, throw, no match, no answer before the deadline) yields an
+  empty result, never an error. All MediathekViewWeb queries share one 15 s
+  deadline and all TMDB lookups of a request share one 20 s deadline; without
+  them a host that accepts connections and then stalls would hold the grid on
+  skeletons for minutes.
 - `catalogue.ts` — assembly and the poster rule.
 - `titles.ts`, `age-guess.ts` — title matching and the keyword rating, copied
   from the edge function with the keyword lists compared token-for-token.
@@ -144,7 +148,7 @@ The reason for the move. None of this is done:
 
 ## Testing
 
-`pnpm --filter @demo/ardav test` → **86 tests**, measured 2026-12-02. Network
+`pnpm --filter @demo/ardav test` → **90 tests**, measured 2026-12-02. Network
 calls are stubbed with `vi.stubGlobal("fetch")`. Verified against real services
 rather than stubs: a live `GET /api/movies?search=Tatort` (150 titles, ratings
 16 and 6, no TMDB key). Not verified by the agent: every rendered screen — the

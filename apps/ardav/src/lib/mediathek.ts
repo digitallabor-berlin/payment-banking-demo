@@ -65,10 +65,17 @@ export function mediathekQueries(search: string): object[] {
  * concatenates their results. A query that throws or answers non-2xx is
  * skipped, so the site being down yields an empty list rather than an error.
  *
+ * All queries share one deadline, so a host that accepts connections and then
+ * stalls costs at most that long, not one timeout per query.
+ *
  * @param queries bodies from {@link mediathekQueries}
- * @returns the raw result items of every query that succeeded
+ * @param signal aborts every remaining query; defaults to 15 seconds in total
+ * @returns the raw result items of every query that succeeded before the deadline
  */
-export async function fetchMediathekResults(queries: object[]): Promise<unknown[]> {
+export async function fetchMediathekResults(
+  queries: object[],
+  signal: AbortSignal = AbortSignal.timeout(15_000),
+): Promise<unknown[]> {
   const all: unknown[] = [];
   for (const queryBody of queries) {
     try {
@@ -76,6 +83,7 @@ export async function fetchMediathekResults(queries: object[]): Promise<unknown[
         method: "POST",
         headers: { "Content-Type": "text/plain" },
         body: JSON.stringify(queryBody),
+        signal,
       });
       if (response.ok) {
         const data = (await response.json()) as { result?: { results?: unknown[] } };

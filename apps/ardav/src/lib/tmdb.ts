@@ -46,9 +46,9 @@ export function pickCertification(releaseDates: unknown): string {
   );
 }
 
-async function fetchCertification(movieId: number, apiKey: string): Promise<string> {
+async function fetchCertification(movieId: number, apiKey: string, signal?: AbortSignal): Promise<string> {
   try {
-    const response = await fetch(`https://api.themoviedb.org/3/movie/${movieId}/release_dates?api_key=${apiKey}`);
+    const response = await fetch(`https://api.themoviedb.org/3/movie/${movieId}/release_dates?api_key=${apiKey}`, { signal });
     if (!response.ok) return "";
     return pickCertification(await response.json());
   } catch {
@@ -79,15 +79,17 @@ interface TvHit {
  *
  * @param title a raw MediathekViewWeb title; it is cleaned before searching
  * @param apiKey the TMDB v3 API key
+ * @param signal aborts the lookup, which then answers empty; none by default
  * @returns the poster URL and certification, each "" when unknown
  */
-export async function fetchTmdbData(title: string, apiKey: string): Promise<TmdbResult> {
+export async function fetchTmdbData(title: string, apiKey: string, signal?: AbortSignal): Promise<TmdbResult> {
   try {
     const cleanedTitle = cleanTitleForSearch(title);
     const query = encodeURIComponent(cleanedTitle);
 
     const movieResponse = await fetch(
       `https://api.themoviedb.org/3/search/movie?query=${query}&api_key=${apiKey}&language=de-DE&include_adult=false`,
+      { signal },
     );
     if (movieResponse.ok) {
       const data = (await movieResponse.json()) as { results?: MovieHit[] };
@@ -96,7 +98,7 @@ export async function fetchTmdbData(title: string, apiKey: string): Promise<Tmdb
         if (result.poster_path && isTitleMatch(cleanedTitle, result.title || "", result.original_title || "")) {
           return {
             posterUrl: posterUrl(result.poster_path),
-            certification: await fetchCertification(result.id, apiKey),
+            certification: await fetchCertification(result.id, apiKey, signal),
           };
         }
       }
@@ -108,7 +110,7 @@ export async function fetchTmdbData(title: string, apiKey: string): Promise<Tmdb
         if (firstTitle.startsWith(searchStart) || firstTitle.includes(cleanedTitle.toLowerCase())) {
           return {
             posterUrl: posterUrl(first.poster_path),
-            certification: await fetchCertification(first.id, apiKey),
+            certification: await fetchCertification(first.id, apiKey, signal),
           };
         }
       }
@@ -117,6 +119,7 @@ export async function fetchTmdbData(title: string, apiKey: string): Promise<Tmdb
     // Some ARD content is a TV movie; TV results have no certification endpoint here.
     const tvResponse = await fetch(
       `https://api.themoviedb.org/3/search/tv?query=${query}&api_key=${apiKey}&language=de-DE`,
+      { signal },
     );
     if (tvResponse.ok) {
       const data = (await tvResponse.json()) as { results?: TvHit[] };

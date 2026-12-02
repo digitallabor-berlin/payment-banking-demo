@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requiresAgeVerification } from "./age.js";
-import { CLIENT_FALLBACK_MOVIES, moviesUrl, nextMovies } from "./client-catalogue.js";
+import { CLIENT_FALLBACK_MOVIES, moviesUrl, nextMovies, screenFor } from "./client-catalogue.js";
 
 const m = (id: string) => ({ id, title: id, imageUrl: "", ageRating: "12" });
 
@@ -24,4 +24,11 @@ describe("moviesUrl", () => {
   it("builds the browse URL", () => expect(moviesUrl("  ")).toBe("/api/movies"));
   it("encodes the search term", () =>
     expect(moviesUrl("Mädchen & Co")).toBe("/api/movies?search=M%C3%A4dchen%20%26%20Co"));
+});
+
+describe("screenFor", () => {
+  it("shows a cached list at once, without skeletons", () =>
+    expect(screenFor([m("a")])).toEqual({ movies: [m("a")], loading: false }));
+  it("shows skeletons and no stale list when nothing is cached", () =>
+    expect(screenFor(undefined)).toEqual({ movies: [], loading: true }));
 });

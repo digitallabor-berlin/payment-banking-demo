@@ -79,4 +79,18 @@ describe("fetchTmdbData", () => {
     expect(first).toContain("api_key=k");
     expect(first).toContain("language=de-DE");
   });
+
+  it("answers empty when TMDB never answers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            if (init?.signal?.aborted) reject(new Error("aborted"));
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          }),
+      ),
+    );
+    await expect(fetchTmdbData("Tatort", "k", AbortSignal.timeout(30))).resolves.toEqual({ posterUrl: "", certification: "" });
+  });
 });

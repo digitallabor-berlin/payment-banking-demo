@@ -63,7 +63,7 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1420 tests** (986 bank + 295 merchant + 86 ardav + 16 foundry-client + 37 ui),
+**1424 tests** (986 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
 measured 2026-12-02.
 
 That was **1334** before the ARD Videothek move, and for the fourth time
@@ -76,6 +76,17 @@ in the new `apps/ardav`: 6 in `env.test.ts`, 7 in `lib/titles.test.ts`, 7 in
 `lib/age.test.ts` and 9 in `lib/age-verification-error.test.ts`.
 6+7+7+11+15+12+3+9+7+9 = 86 = 1334 → 1420, and the per-task running totals
 (20, 31, 46, 61, 86) agree with it.
+
+The final **4** (86 → 90, 1420 → 1424) came from the whole-branch review's fix
+pass: 2 `screenFor` cases in `lib/client-catalogue.test.ts` (clearing a search
+showed the previous search's results, and left skeletons over a cached list), 1
+in `lib/mediathek.test.ts` and 1 in `lib/tmdb.test.ts` (a host that never
+answers used to stall the grid for minutes; every upstream fetch now carries a
+deadline). One of the two timeout tests was **vacuously green** on its first
+version: its `fetch` stub read `init.signal` and the unfixed code passes no
+`init`, so the stub threw a `TypeError` that the code swallowed into an empty
+result — exactly the passing outcome. It only became a real guard once the stub
+tolerated an absent `init` and was seen to fail against the unfixed file.
 
 Three things that number hides. Every one of the 86 was red only because its
 module did not exist yet, so none of them proves a *behaviour* was red-then-green
@@ -2724,7 +2735,7 @@ browser: the dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a
 macOS path. What *was* verified, against real services: `GET /api/movies` under
 `pnpm dev` with no TMDB key returned 150 live titles from mediathekviewweb.de
 for `search=Tatort`, rated 16 and 6 by the keyword guess; the unit suite
-(86 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green. **Not
+(90 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green. **Not
 verified by the agent:** any rendered screen, the age-chip filter, the detail
 and age-check sheets, the player, the side-by-side look against `../ardav`, TMDB
 (no key available — the poster and certification path ran only against stubs),

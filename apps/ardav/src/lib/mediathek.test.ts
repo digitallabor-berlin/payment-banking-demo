@@ -95,4 +95,20 @@ describe("fetchMediathekResults", () => {
     expect(init.headers).toEqual({ "Content-Type": "text/plain" });
     expect(init.body).toBe('{"a":1}');
   });
+  it("gives up on a host that never answers, keeping what it already has", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ result: { results: [item] } }), { status: 200 }))
+        .mockImplementation(
+          (_url: string, init: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              if (init.signal?.aborted) reject(new Error("aborted"));
+              init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+            }),
+        ),
+    );
+    await expect(fetchMediathekResults([{}, {}, {}], AbortSignal.timeout(30))).resolves.toEqual([item]);
+  });
 });

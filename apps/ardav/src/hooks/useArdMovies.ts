@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { moviesUrl, nextMovies } from "@/lib/client-catalogue.js";
+import { moviesUrl, nextMovies, screenFor } from "@/lib/client-catalogue.js";
 import type { ArdMovie } from "@/lib/movie.js";
 
 // Module-level so going back to the list does not flash skeletons.
@@ -27,14 +27,16 @@ async function fetchMovies(search: string): Promise<ArdMovie[] | null> {
  */
 export const useArdMovies = (searchQuery: string) => {
   const cacheKey = searchQuery.trim();
-  const cached = moviesCache.get(cacheKey);
-  const [movies, setMovies] = useState<ArdMovie[]>(cached ?? []);
-  const [loading, setLoading] = useState(!cached);
+  const initial = screenFor(moviesCache.get(cacheKey));
+  const [movies, setMovies] = useState<ArdMovie[]>(initial.movies);
+  const [loading, setLoading] = useState(initial.loading);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      if (!moviesCache.has(cacheKey)) setLoading(true);
+      const current = screenFor(moviesCache.get(cacheKey));
+      setMovies(current.movies);
+      setLoading(current.loading);
       const fetched = await fetchMovies(cacheKey);
       const next = nextMovies(fetched, moviesCache.get(cacheKey));
       if (next) {

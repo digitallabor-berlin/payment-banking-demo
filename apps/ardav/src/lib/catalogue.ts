@@ -27,6 +27,7 @@ export const SERVER_FALLBACK_MOVIES: ArdMovie[] = [
 ];
 
 const TMDB_BATCH_SIZE = 5;
+const TMDB_DEADLINE_MS = 20_000;
 
 /**
  * Joins catalogue entries with their TMDB data. The rating is TMDB's
@@ -61,7 +62,8 @@ export function assembleCatalogue(
 /**
  * Builds the catalogue for one request: queries MediathekViewWeb, looks each
  * title up on TMDB (only when a key is set, five at a time to stay under its
- * rate limit) and assembles the result.
+ * rate limit, all under one 20-second deadline after which the rest get no
+ * poster) and assembles the result.
  *
  * @param search the raw search term; surrounding whitespace is trimmed and an empty term means browse
  * @param tmdbApiKey the TMDB key, or undefined to skip TMDB entirely
@@ -77,9 +79,10 @@ export async function loadCatalogue(
 
     const tmdb = new Map<string, TmdbResult>();
     if (tmdbApiKey) {
+      const deadline = AbortSignal.timeout(TMDB_DEADLINE_MS);
       for (let i = 0; i < entries.length; i += TMDB_BATCH_SIZE) {
         const batch = entries.slice(i, i + TMDB_BATCH_SIZE);
-        const results = await Promise.all(batch.map((entry) => fetchTmdbData(entry.title, tmdbApiKey)));
+        const results = await Promise.all(batch.map((entry) => fetchTmdbData(entry.title, tmdbApiKey, deadline)));
         batch.forEach((entry, index) => {
           const result = results[index];
           if (result) tmdb.set(entry.id, result);

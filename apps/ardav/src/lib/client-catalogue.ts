@@ -42,3 +42,14 @@ export function nextMovies(fetched: ArdMovie[] | null, cached: ArdMovie[] | unde
   if (fetched && fetched.length > 0) return fetched;
   return cached ? undefined : CLIENT_FALLBACK_MOVIES;
 }
+
+/**
+ * Decides what the grid shows the moment the search key changes, before any
+ * fetch finishes.
+ *
+ * @param cached the list cached for the new key, if any
+ * @returns the cached list with no skeletons, or an empty list with skeletons
+ */
+export function screenFor(cached: ArdMovie[] | undefined): { movies: ArdMovie[]; loading: boolean } {
+  return cached ? { movies: cached, loading: false } : { movies: [], loading: true };
+}
