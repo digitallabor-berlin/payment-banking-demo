@@ -33,6 +33,14 @@ describe("ageVerdict", () => {
     expect(ageVerdict(t, 16)).toEqual(failed("not_verified"));
   });
 
+  it.each([
+    ["the string \"true\"", "true"],
+    ["the number 1", 1],
+  ])("fails not_verified when result.verified is %s", (_name, verified) => {
+    const t = tx("verified", { verified, credentials: [cred("av_sdjwt", { age_over_16: true })] });
+    expect(ageVerdict(t, 16)).toEqual(failed("not_verified"));
+  });
+
   it("fails not_verified when the result is missing", () => {
     expect(ageVerdict(tx("verified"), 16)).toEqual(failed("not_verified"));
   });

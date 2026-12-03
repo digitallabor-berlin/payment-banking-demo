@@ -164,24 +164,35 @@ describe("refreshAgeCheck", () => {
     await startAgeCheck(h.foundry, h.store, age, "request_uri", 1_000);
     h.calls.length = 0;
   }
+  const pastDeadline = 1_000 + AGE_CHECK_PENDING_MS + 1;
+  const expired = { state: "failed", failureReason: "expired" };
 
-  it("answers null for an unknown id without calling foundry", async () => {
+  it("answers not_found for an unknown id without calling foundry", async () => {
     const h = harness();
-    expect(await refreshAgeCheck(h.foundry, h.store, "nope", 2_000)).toBeNull();
+    expect(await refreshAgeCheck(h.foundry, h.store, "nope", 2_000)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
     expect(h.calls).toHaveLength(0);
   });
 
   it("stays pending and does not cache it", async () => {
     const h = harness(requestUriOk, { status: 200, body: { state: "pending" } });
     await started(h);
-    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({ state: "pending" });
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({
+      ok: true,
+      status: { state: "pending" },
+    });
     expect(h.store.get("ver_1", 2_000)?.verdict).toBeNull();
   });
 
   it("verifies and caches", async () => {
     const h = harness(requestUriOk, verifiedWith({ age_over_16: true }));
     await started(h);
-    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({ state: "verified" });
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({
+      ok: true,
+      status: { state: "verified" },
+    });
     expect(h.store.get("ver_1", 2_000)?.verdict).toEqual({ state: "verified" });
   });
 
@@ -190,7 +201,10 @@ describe("refreshAgeCheck", () => {
     await started(h);
     await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000);
     const callsAfterFirst = h.calls.length;
-    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 3_000)).toEqual({ state: "verified" });
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 3_000)).toEqual({
+      ok: true,
+      status: { state: "verified" },
+    });
     expect(h.calls).toHaveLength(callsAfterFirst);
   });
 
@@ -198,27 +212,49 @@ describe("refreshAgeCheck", () => {
     const h = harness(requestUriOk, verifiedWith({ age_over_16: true }));
     await started(h, 18);
     expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({
-      state: "failed",
-      failureReason: "age_not_confirmed",
+      ok: true,
+      status: { state: "failed", failureReason: "age_not_confirmed" },
     });
   });
 
-  it("expires a check still pending past the window, without asking foundry", async () => {
-    const h = harness(requestUriOk);
+  it("asks foundry before expiring and expires a check still pending past the window", async () => {
+    const h = harness(requestUriOk, { status: 200, body: { state: "pending" } });
     await started(h);
-    const late = 1_000 + AGE_CHECK_PENDING_MS + 1;
-    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", late)).toEqual({
-      state: "failed",
-      failureReason: "expired",
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", pastDeadline)).toEqual({
+      ok: true,
+      status: expired,
     });
-    expect(h.calls).toHaveLength(0);
-    expect(h.store.get("ver_1", late)?.verdict).toEqual({ state: "failed", failureReason: "expired" });
+    expect(h.calls).toHaveLength(1);
+    expect(h.store.get("ver_1", pastDeadline)?.verdict).toEqual(expired);
   });
 
-  it("stays pending and uncached when foundry throws", async () => {
+  it("reports an answer verified after the window as verified, not expired", async () => {
+    const h = harness(requestUriOk, verifiedWith({ age_over_16: true }));
+    await started(h);
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", pastDeadline)).toEqual({
+      ok: true,
+      status: { state: "verified" },
+    });
+    expect(h.store.get("ver_1", pastDeadline)?.verdict).toEqual({ state: "verified" });
+  });
+
+  it("expires when foundry throws after the window", async () => {
     const h = harness(requestUriOk, "throw");
     await started(h);
-    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({ state: "pending" });
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", pastDeadline)).toEqual({
+      ok: true,
+      status: expired,
+    });
+    expect(h.store.get("ver_1", pastDeadline)?.verdict).toEqual(expired);
+  });
+
+  it("signals foundry_unavailable when foundry throws inside the window, leaving the check pending", async () => {
+    const h = harness(requestUriOk, "throw");
+    await started(h);
+    expect(await refreshAgeCheck(h.foundry, h.store, "ver_1", 2_000)).toEqual({
+      ok: false,
+      reason: "foundry_unavailable",
+    });
     expect(h.store.get("ver_1", 2_000)?.verdict).toBeNull();
   });
 });

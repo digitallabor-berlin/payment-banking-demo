@@ -181,6 +181,19 @@ describe("GET /api/age-checks/{id}", () => {
     expect(body.failureReason).toBe("age_not_confirmed");
   });
 
+  it("answers 503 foundry_unavailable when foundry cannot be reached, and the check survives", async () => {
+    const id = await started();
+    foundryStub.replies = [];
+    const response = await getStatus(id);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "foundry_unavailable" });
+
+    foundryStub.replies = [{ status: 200, body: { state: "pending" } }];
+    const retry = await getStatus(id);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ state: "pending" });
+  });
+
   it("answers 404 for an unknown id", async () => {
     const response = await getStatus("nope");
     expect(response.status).toBe(404);

@@ -30,11 +30,16 @@ export class AgeCheckStore {
   private readonly sessions = new Map<string, AgeCheckSession>();
 
   /**
-   * Stores a session, replacing any with the same id.
+   * Stores a session, replacing any with the same id, and drops every entry
+   * past {@link AGE_CHECK_RETAIN_MS} relative to the new session's start, so
+   * checks nobody polls again do not accumulate.
    *
    * @param session the session to keep
    */
   put(session: AgeCheckSession): void {
+    for (const [id, held] of this.sessions) {
+      if (session.createdAt - held.createdAt > AGE_CHECK_RETAIN_MS) this.sessions.delete(id);
+    }
     this.sessions.set(session.id, session);
   }
 
@@ -54,6 +59,15 @@ export class AgeCheckStore {
       return null;
     }
     return session;
+  }
+
+  /**
+   * The number of held entries, expired or not.
+   *
+   * @returns how many sessions the store currently holds
+   */
+  size(): number {
+    return this.sessions.size;
   }
 
   /**

@@ -91,8 +91,8 @@ export function presentationProtocolFor(form: DcApiForm): string {
  * build knows only the unsigned DC API form (an unknown transport falls through
  * to `direct_post.jwt`), so for `dc_api` the omission is unambiguous. For
  * `dc_api_signed` it is not, and this returns null rather than guessing —
- * `startAgeCheck` (lib/age-checks.ts) then records the transport foundry actually served
- * instead of the one that was asked for.
+ * `startAgeCheck` (lib/age-checks.ts) then records the transport foundry actually
+ * served instead of the one that was asked for.
  */
 export function resolveDcApiProtocol(
  requested: PresentationTransport,

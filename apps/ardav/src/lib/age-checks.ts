@@ -105,45 +105,54 @@ export async function startAgeCheck(
   return { ok: true, start };
 }
 
+/** Outcome of {@link refreshAgeCheck}. */
+export type RefreshAgeCheckResult =
+  | { ok: true; status: AgeCheckStatus }
+  | { ok: false; reason: "not_found" | "foundry_unavailable" };
+
 /**
  * Brings one age check up to date.
  *
  * A cached terminal verdict is returned without contacting foundry, so a late
- * poll still reads the answer. A check pending past `AGE_CHECK_PENDING_MS`
- * becomes `expired` without asking foundry. A foundry failure leaves the check
- * pending and uncached: one transient error must not end it.
+ * poll still reads the answer. Otherwise foundry is asked first, so an answer
+ * that arrived just before the deadline is not reported as `expired`; only a
+ * check that foundry still calls pending, or cannot be asked about, past
+ * `AGE_CHECK_PENDING_MS` becomes `expired`. A foundry failure inside the window
+ * leaves the check pending and uncached: one transient error must not end it.
  *
  * @param foundry client for foundry's admin API
  * @param store where the session is kept
  * @param id the verification id
  * @param now current time in epoch milliseconds
- * @returns the status, or null when the id is unknown or past retention
+ * @returns the status; `not_found` when the id is unknown or past retention;
+ *   `foundry_unavailable` when foundry threw and the deadline has not passed
  */
 export async function refreshAgeCheck(
   foundry: FoundryClient,
   store: AgeCheckStore,
   id: string,
   now: number,
-): Promise<AgeCheckStatus | null> {
+): Promise<RefreshAgeCheckResult> {
   const session = store.get(id, now);
-  if (!session) return null;
-  if (session.verdict) return session.verdict;
+  if (!session) return { ok: false, reason: "not_found" };
+  if (session.verdict) return { ok: true, status: session.verdict };
 
-  if (now - session.createdAt > AGE_CHECK_PENDING_MS) {
-    const expired: AgeCheckStatus = { state: "failed", failureReason: "expired" };
-    store.settle(id, expired);
-    return expired;
-  }
+  const pastDeadline = now - session.createdAt > AGE_CHECK_PENDING_MS;
+  const expired: AgeCheckStatus = { state: "failed", failureReason: "expired" };
 
   let verdict: AgeCheckStatus;
   try {
     const transaction = await foundry.getVerificationStatus(id);
     verdict = ageVerdict(transaction, session.requiredAge);
   } catch {
-    return { state: "pending" };
+    if (!pastDeadline) return { ok: false, reason: "foundry_unavailable" };
+    store.settle(id, expired);
+    return { ok: true, status: expired };
   }
+
+  if (verdict.state === "pending" && pastDeadline) verdict = expired;
   store.settle(id, verdict);
-  return verdict;
+  return { ok: true, status: verdict };
 }
 
 /**

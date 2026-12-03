@@ -42,6 +42,21 @@ describe("AgeCheckStore", () => {
     expect(store.get("ver_1", 1_000 + AGE_CHECK_RETAIN_MS)).not.toBeNull();
   });
 
+  it("sweeps an entry nobody read once a later put passes its retention", () => {
+    const store = new AgeCheckStore();
+    store.put(session({ id: "never_polled", createdAt: 1_000 }));
+    store.put(session({ id: "fresh", createdAt: 1_000 + AGE_CHECK_RETAIN_MS + 1 }));
+    expect(store.size()).toBe(1);
+    expect(store.get("fresh", 1_000 + AGE_CHECK_RETAIN_MS + 1)).not.toBeNull();
+  });
+
+  it("keeps an unread entry exactly at the retention boundary on a later put", () => {
+    const store = new AgeCheckStore();
+    store.put(session({ id: "old", createdAt: 1_000 }));
+    store.put(session({ id: "new", createdAt: 1_000 + AGE_CHECK_RETAIN_MS }));
+    expect(store.size()).toBe(2);
+  });
+
   it("shows a settled terminal verdict through get", () => {
     const store = new AgeCheckStore();
     store.put(session());
