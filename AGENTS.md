@@ -76,9 +76,10 @@ in the copied `lib/transport.test.ts`, 25 in the new `lib/age-query.test.ts`,
 17 in `lib/age-verdict.test.ts`, 8 in `lib/age-check-store.test.ts`, 19 in
 `lib/age-checks.test.ts`, 18 in `app/api/age-checks/route.test.ts`, 15 in
 `lib/age-sheet-state.test.ts` plus 4 more for `pollsSession` from the review's
-fix pass, and 4 in `lib/age-check-copy.test.ts`. 2+16+25+17+8+19+18+19+4 = 128
+fix pass, and 4 in `lib/age-check-copy.test.ts`. 2+16+25+17+8+19+18+15+4+4 = 128
 = 90 → 218, and the per-task running totals (110, 152, 179, 197, 216, 214, 218)
-agree with it; the `it()` counts were taken in the container's scratch copy.
+agree with it. The per-file counts and the 218 total were measured in the
+container's scratch copy, not by a repo-root `pnpm check`.
 
 Three things that number hides. **The bank's 986 and the merchant's 295 are
 carried, not measured**: `better-sqlite3` does not build in the dev container,
@@ -2765,7 +2766,8 @@ browser: the dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a
 macOS path. What *was* verified, against real services: `GET /api/movies` under
 `pnpm dev` with no TMDB key returned 150 live titles from mediathekviewweb.de
 for `search=Tatort`, rated 16 and 6 by the keyword guess (2026-12-02); the unit
-suite (218 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green.
+suite (218 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green (run 2026-12-03 in the container's scratch copy
+with a placeholder `FOUNDRY_ADMIN_KEY`, not with a real key).
 **Not verified by the agent:** any rendered screen, the age-chip filter, the
 detail and age-check sheets, the player, the side-by-side look against `../ardav`
 and TMDB (no key available — the poster and certification path ran only against

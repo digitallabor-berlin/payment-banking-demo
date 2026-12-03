@@ -116,8 +116,9 @@ Three routes under `app/api/age-checks/`, all `force-dynamic`:
   failureReason? }` only, never the URI or the claims. An unknown id is 404. A
   foundry call that throws leaves the session `pending`.
 - `POST /api/age-checks/[id]/dc-api-response` — relays the wallet's `response` to
-  foundry for a DC API session: 204, 404 unknown, 409 not a DC API session, 502
-  when foundry refuses it.
+  foundry for a DC API session: 204, 400 `invalid_request` for a body without a
+  non-empty `response` string, 404 unknown, 409 not a DC API session, 502 when
+  foundry refuses it.
 
 **Sessions live in memory** (`lib/age-check-store.ts`, on `globalThis` so Next's
 dev reloads keep them), keyed by foundry's verification id and recording the
