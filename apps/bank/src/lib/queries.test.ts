@@ -34,6 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  db.$client.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
