@@ -17,6 +17,7 @@ import type { AgeCheckStart } from "@/lib/age-checks.js";
 import { requiredAgeFor } from "@/lib/age-query.js";
 import {
   isAgeCheckTerminal,
+  pollsSession,
   selectAgeAffordance,
   selectAgeOutcome,
   showsDcButton,
@@ -130,6 +131,9 @@ export const AgeVerificationDrawer = ({
       if (opening.current !== current) return;
       startInFlight.current = false;
       if (started) {
+        // The snapshot belongs to the session being replaced; only the new
+        // session's poll may decide the outcome.
+        setPoll(null);
         setSession(started);
       } else {
         setStartFailed(true);
@@ -213,7 +217,9 @@ export const AgeVerificationDrawer = ({
 
   return (
     <>
-      {session && <AgeCheckPoll key={session.id} id={session.id} onUpdate={setPoll} />}
+      {session && pollsSession(session, dcError) && (
+        <AgeCheckPoll key={session.id} id={session.id} onUpdate={setPoll} />
+      )}
       <BottomSheet isOpen={show} onClose={onClose}>
         <div className="space-y-6 text-white">
           <div className="flex flex-col items-center gap-4 text-center">
@@ -302,7 +308,6 @@ export const AgeVerificationDrawer = ({
 
             <button
               onClick={onClose}
-              disabled={dcBusy}
               className="rounded-full w-full border-[#7198f8] border-2 border-solid hover:bg-[#7198f8]/10 transition-colors py-4 disabled:opacity-50"
             >
               <span className="flex flex-col items-center justify-center w-full text-md font-bold text-[#7198f8]">

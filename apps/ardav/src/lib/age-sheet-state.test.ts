@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PollOutcome } from "@demo/ui";
 import {
   isAgeCheckTerminal,
+  pollsSession,
   selectAgeAffordance,
   selectAgeOutcome,
   showsDcButton,
@@ -88,5 +89,24 @@ describe("selectAgeOutcome", () => {
   });
   it("lets verified outrank a poll timeout", () => {
     expect(selectAgeOutcome({ state: "verified" }, { status: "timeout" }, false)).toBe("verified");
+  });
+});
+
+describe("pollsSession", () => {
+  it("is false without a session", () => {
+    expect(pollsSession(null, null)).toBe(false);
+  });
+  it("polls a request_uri session even with dcError set, so the recovery session is watched", () => {
+    expect(pollsSession(uri, "Ein Fehler ist aufgetreten.")).toBe(true);
+  });
+  it("stops polling a DC API session once its wallet step failed, in both wire forms", () => {
+    for (const t of ["dc_api", "dc_api_signed"]) {
+      expect(pollsSession(dc(t), "Ein Fehler ist aufgetreten.")).toBe(false);
+    }
+  });
+  it("polls a DC API session whose wallet step has not failed", () => {
+    for (const t of ["dc_api", "dc_api_signed"]) {
+      expect(pollsSession(dc(t), null)).toBe(true);
+    }
   });
 });

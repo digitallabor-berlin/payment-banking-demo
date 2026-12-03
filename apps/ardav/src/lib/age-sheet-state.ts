@@ -39,6 +39,21 @@ export function selectAgeAffordance(
   return isTouch ? "deep-link" : "qr";
 }
 
+/**
+ * Whether the sheet polls the current session.
+ *
+ * @param session the started session, or null while none exists.
+ * @param dcError the DC API failure kind, or null.
+ * @returns false without a session, and false for a DC API session whose
+ *   wallet step failed: foundry may already record that session as failed
+ *   (e.g. after refusing a relayed answer), and polling it would replace the
+ *   "QR-Code anzeigen" recovery with the failed sheet. True otherwise,
+ *   including a `request_uri` recovery session while `dcError` stays set.
+ */
+export function pollsSession(session: SheetSessionLike | null, dcError: string | null): boolean {
+  return session !== null && !(dcError !== null && isDcApiTransport(session.transport));
+}
+
 /** True when the same-device "Alter nachweisen" wallet button is shown. */
 export const showsDcButton = (a: AgeAffordance): boolean => a === "dc-api";
 
