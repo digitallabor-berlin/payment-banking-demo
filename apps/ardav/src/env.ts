@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const schema = z.object({
+  FOUNDRY_ADMIN_URL: z.string().url().default("http://127.0.0.1:9000"),
+  FOUNDRY_ADMIN_KEY: z.string().min(1),
   AGE_VERIFICATION_REQUEST_URL: z
     .string()
     .url()
