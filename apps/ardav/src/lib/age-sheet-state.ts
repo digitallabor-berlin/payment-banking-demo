@@ -1,0 +1,92 @@
+import type { PollOutcome } from "@demo/ui";
+import { isDcApiTransport } from "./transport.js";
+
+/**
+ * What the age-check sheet offers the holder for starting the wallet step.
+ * `preparing` = no session yet; `dc-api` = same-device wallet button;
+ * `recovery` = the DC API wallet failed, offer a fresh QR session;
+ * `deep-link` = wallet link with a QR beneath it (touch); `qr` = QR only.
+ */
+export type AgeAffordance = "preparing" | "dc-api" | "recovery" | "deep-link" | "qr";
+
+/** The part of a started age-check session the affordance depends on. */
+export interface SheetSessionLike {
+  /** Transport foundry served; DC API forms are recognised via `isDcApiTransport`. */
+  transport: string;
+  /** `openid4vp://` URI; null for DC API sessions, which have none. */
+  openid4vpUri: string | null;
+}
+
+/**
+ * Chooses the affordance for the current session.
+ *
+ * @param session the started session, or null while none exists.
+ * @param dcError the DC API failure kind, or null. It is deliberately never
+ *   cleared when the recovery session arrives: a `request_uri` session ignores
+ *   it, and clearing it would route back to the wallet button that just failed.
+ * @param isTouch whether the primary pointer is coarse; decides link vs. QR only.
+ * @returns `preparing` for a null session; for a DC API session `dc-api`, or
+ *   `recovery` once `dcError` is set; for a `request_uri` session `deep-link`
+ *   on touch and `qr` otherwise.
+ */
+export function selectAgeAffordance(
+  session: SheetSessionLike | null,
+  dcError: string | null,
+  isTouch: boolean,
+): AgeAffordance {
+  if (session === null) return "preparing";
+  if (isDcApiTransport(session.transport)) return dcError === null ? "dc-api" : "recovery";
+  return isTouch ? "deep-link" : "qr";
+}
+
+/** True when the same-device "Alter nachweisen" wallet button is shown. */
+export const showsDcButton = (a: AgeAffordance): boolean => a === "dc-api";
+
+/** True when the "QR-Code anzeigen" recovery button is shown. */
+export const showsQrRecovery = (a: AgeAffordance): boolean => a === "recovery";
+
+/** True when the "In Wallet öffnen" link is shown; always together with a QR. */
+export const showsWalletLink = (a: AgeAffordance): boolean => a === "deep-link";
+
+/**
+ * True when a QR code is drawn. Only `request_uri` sessions have a URI to
+ * encode, so this is false for `preparing`, `dc-api` and `recovery`; it is
+ * also true for `deep-link` because the link is never offered alone.
+ */
+export const showsQr = (a: AgeAffordance): boolean => a === "qr" || a === "deep-link";
+
+/**
+ * Whether polling can stop.
+ *
+ * @param status the age-check status as polled.
+ * @returns true for `verified` and `failed`.
+ */
+export function isAgeCheckTerminal(status: { state: string }): boolean {
+  return status.state === "verified" || status.state === "failed";
+}
+
+/** The sheet's overall result: still waiting, or one of the two final faces. */
+export type AgeSheetOutcome = "waiting" | "verified" | "failed";
+
+/**
+ * Reduces start, status and poll results to the sheet's face.
+ *
+ * @param status the latest polled status, or null before the first one.
+ * @param poll the poll loop's outcome, or null while it runs.
+ * @param startFailed whether creating the session failed.
+ * @returns `failed` if the start failed (outranks everything); else `verified`
+ *   or `failed` per the status state, which outranks the poll outcome so a
+ *   late timeout cannot undo a verdict; else `failed` on poll `timeout` or
+ *   `failed`; otherwise `waiting`.
+ */
+export function selectAgeOutcome(
+  status: { state: string } | null,
+  poll: PollOutcome<unknown> | null,
+  startFailed: boolean,
+): AgeSheetOutcome {
+  if (startFailed) return "failed";
+  if (status?.state === "verified") return "verified";
+  if (status?.state === "failed") return "failed";
+  if (poll?.status === "timeout" || poll?.status === "failed") return "failed";
+  return "waiting";
+}
