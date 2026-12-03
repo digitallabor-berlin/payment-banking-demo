@@ -58,16 +58,28 @@ Run from the repo root. `pnpm`, never `npm`.
 
 | Command | Effect |
 | --- | --- |
-| `pnpm dev` | All three apps in parallel, prefixed output |
+| `pnpm dev` | All three apps in parallel, prefixed output. ardav needs `apps/ardav/.env.local` with `FOUNDRY_ADMIN_KEY` and exits 1 at boot without it; whether `--parallel` then stops bank and merchant too was not measured |
 | `pnpm check` | `typecheck && test` across all 5 projects — **the gate** |
 | `pnpm migrate` | Apply migrations to both databases (ardav has none) |
 | `pnpm seed` | Reset both databases to fixtures (idempotent, destructive; ardav has none) |
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs `FOUNDRY_ADMIN_KEY` (any placeholder) |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1552 tests** (986 bank + 295 merchant + 218 ardav + 16 foundry-client + 37 ui),
+**1559 tests** (986 bank + 295 merchant + 225 ardav + 16 foundry-client + 37 ui),
 ardav, foundry-client and ui measured 2026-12-03; bank and merchant carried
 from 2026-12-02, not re-measured (see the next paragraph).
+
+That was **1552** before the final review's fix round, which added **7**, all in
+`apps/ardav` and measured in the scratch copy: +2 in `lib/age-check-store.test.ts`
+(8 → 10, the `put` sweep), +2 in `lib/age-checks.test.ts` (19 → 21; the seven
+`refreshAgeCheck` cases were rewritten for its new result shape and two net cases
+added), +1 in `app/api/age-checks/route.test.ts` (18 → 19, the 503) and +2 in
+`lib/age-verdict.test.ts` (17 → 19). 2+2+1+2 = 7 = 218 → 225. The two verdict
+tests were green on arrival, because the code was already strict; they pin it.
+The store tests were written together with the sweep and shown red afterwards, by
+neutralising it in the scratch copy. The `refreshAgeCheck` signature changed
+from `AgeCheckStatus | null` to a discriminated result, so its existing tests were
+edited for shape rather than only added to.
 
 That was **1424** before the foundry age-check work, which added **128**, all
 in `apps/ardav`: +2 net in `env.test.ts` (four added for `FOUNDRY_*`, three
@@ -2766,8 +2778,10 @@ browser: the dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a
 macOS path. What *was* verified, against real services: `GET /api/movies` under
 `pnpm dev` with no TMDB key returned 150 live titles from mediathekviewweb.de
 for `search=Tatort`, rated 16 and 6 by the keyword guess (2026-12-02); the unit
-suite (218 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green (run 2026-12-03 in the container's scratch copy
-with a placeholder `FOUNDRY_ADMIN_KEY`, not with a real key).
+suite (225 tests, `fetch` stubbed) pins the rest; and
+`FOUNDRY_ADMIN_KEY=placeholder pnpm --filter @demo/ardav build` is green (run
+2026-12-03 in the container's scratch copy, with a placeholder rather than a real
+key).
 **Not verified by the agent:** any rendered screen, the age-chip filter, the
 detail and age-check sheets, the player, the side-by-side look against `../ardav`
 and TMDB (no key available — the poster and certification path ran only against
@@ -2777,7 +2791,8 @@ stubs).
 Against a real `pnpm dev` with `FOUNDRY_ADMIN_URL=http://127.0.0.1:9` (nothing
 listening): `POST /api/age-checks` for 16 answered 502 `foundry_unavailable`, for
 17 answered 400 `invalid_required_age`, `GET /api/age-checks/nope` answered 404
-and `GET /` answered 200. That is every route reached and **no foundry behind
+and `GET /` answered 200. Start and status were reached over HTTP; the DC API
+relay route (`dc-api-response`) was not. There was **no foundry behind
 it**: there is no foundry build in the dev container, so no verification request
 was ever created, no `request_uri` was served, no `dc_api_response` was relayed
 and no verdict was read. No wallet has answered ardav, and the happy path

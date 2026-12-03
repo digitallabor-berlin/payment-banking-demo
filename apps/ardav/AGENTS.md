@@ -25,7 +25,8 @@ in the old app is byte-identical, and the age check's new strings live in
 - Port **3002**. German UI.
 - Package `@demo/ardav`. **No database**, so no `migrate`, no `seed`, no
   `better-sqlite3`, no edge `IgnorePlugin` — `pnpm migrate` and `pnpm seed` skip
-  it. `next.config.ts` keeps only the `extensionAlias` hook (see the root file).
+  it. `next.config.ts` sets the `extensionAlias` hook (see the root file) and
+  `transpilePackages` for the workspace packages.
 - **Not in the Docker image yet.** The root entrypoint rejects `ardav`.
 
 ## Environment
@@ -37,10 +38,13 @@ in the old app is byte-identical, and the age check's new strings live in
 | `FOUNDRY_ADMIN_KEY` | **yes** | — | Bearer key for that API; never reaches the browser |
 | `TMDB_API_KEY` | no | — | Posters and ratings from TMDB; empty is treated as absent |
 
-`FOUNDRY_ADMIN_KEY` has no default, so the process fails at boot without it and
-`pnpm build` needs a placeholder (`FOUNDRY_ADMIN_KEY=build-placeholder`). If the
-app is ever added to the Docker image, the build-stage `ENV` block needs that
-placeholder too. Secrets go in `apps/ardav/.env.local`, never in source.
+`FOUNDRY_ADMIN_KEY` has no default, so the process fails at boot without it.
+`pnpm dev` therefore needs `apps/ardav/.env.local` (ardav exits 1 at boot
+without it; whether the root `pnpm dev --parallel` then stops bank and merchant
+too was not measured). `pnpm build` needs a placeholder
+(`FOUNDRY_ADMIN_KEY=build-placeholder`). If the app is ever added to the Docker
+image, the build-stage `ENV` block needs that placeholder too. Secrets go in
+`apps/ardav/.env.local`, never in source.
 
 `apps/ardav/.env.example` must contain `FOUNDRY_ADMIN_URL` and
 `FOUNDRY_ADMIN_KEY` and must **not** contain `AGE_VERIFICATION_REQUEST_URL`.
@@ -114,7 +118,10 @@ Three routes under `app/api/age-checks/`, all `force-dynamic`:
   by a test.
 - `GET /api/age-checks/[id]` — polls foundry and returns `{ state,
   failureReason? }` only, never the URI or the claims. An unknown id is 404. A
-  foundry call that throws leaves the session `pending`.
+  foundry call that throws leaves the session `pending` and answers 503
+  `foundry_unavailable`, which the client's poll counts as a failed attempt; past
+  the 300 s deadline it settles `expired` instead. foundry is asked before the
+  deadline is applied, so an answer that arrived late still reads as verified.
 - `POST /api/age-checks/[id]/dc-api-response` — relays the wallet's `response` to
   foundry for a DC API session: 204, 400 `invalid_request` for a body without a
   non-empty `response` string, 404 unknown, 409 not a DC API session, 502 when
@@ -123,7 +130,8 @@ Three routes under `app/api/age-checks/`, all `force-dynamic`:
 **Sessions live in memory** (`lib/age-check-store.ts`, on `globalThis` so Next's
 dev reloads keep them), keyed by foundry's verification id and recording the
 required age and the transport foundry *served*. Pending lasts 300 s and entries
-are retained 900 s; a terminal verdict is cached on its entry, so a late poll
+are retained 900 s (expired entries are swept whenever a new check is stored,
+not only when one is read); a terminal verdict is cached on its entry, so a late poll
 re-reads it instead of 404ing or re-polling foundry. A restart loses open
 sessions and the sheet reads 404 → failed. The required age is **never** taken
 from the poll request.
@@ -240,11 +248,11 @@ Browser-only behaviour no test covers (no vitest project matches `.tsx`):
 
 ## Testing
 
-`pnpm --filter @demo/ardav test` → **218 tests**, measured 2026-12-03 (90 before
+`pnpm --filter @demo/ardav test` → **225 tests**, measured 2026-12-03 (90 before
 the foundry age check). Per-file deltas: `env.test.ts` +2 net, `lib/transport.test.ts`
 16 (copied from the merchant), `lib/age-query.test.ts` 25, `lib/age-verdict.test.ts`
-17, `lib/age-check-store.test.ts` 8, `lib/age-checks.test.ts` 19,
-`app/api/age-checks/route.test.ts` 18, `lib/age-sheet-state.test.ts` 19 (15 plus 4
+19, `lib/age-check-store.test.ts` 10, `lib/age-checks.test.ts` 21,
+`app/api/age-checks/route.test.ts` 19, `lib/age-sheet-state.test.ts` 19 (15 plus 4
 for `pollsSession`), `lib/age-check-copy.test.ts` 4. Network calls are stubbed
 with `vi.stubGlobal("fetch")` or an injected `fetchImpl`.
 
