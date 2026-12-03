@@ -1,0 +1,234 @@
+/**
+ * The wire contract of the three age-check routes, asserted on parsed JSON.
+ * A route body is a hand-maintained projection, and `JSON.stringify` silently
+ * drops `undefined`, so member sets are compared exactly rather than as subsets.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** `vi.hoisted` because the `vi.mock` factory is lifted above the imports. */
+const foundryStub = vi.hoisted(() => ({
+  replies: [] as Array<{ status: number; body: unknown }>,
+}));
+
+// Replaced wholesale so no HTTP leaves this test; replies play in order.
+vi.mock("@/lib/foundry.js", async () => {
+  const { FoundryClient } = await import("@demo/foundry-client");
+  const fetchImpl = (async (_input: unknown, _init?: RequestInit) => {
+    const reply = foundryStub.replies.shift();
+    if (!reply) throw new Error("no foundry reply scripted for this test");
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+
+  return {
+    getFoundry: () =>
+      new FoundryClient({ adminUrl: "http://f:9000", adminKey: "k", fetchImpl }),
+  };
+});
+
+const start = await import("./route.js");
+const status = await import("./[id]/route.js");
+const relay = await import("./[id]/dc-api-response/route.js");
+
+const requestUriOk = {
+  status: 200,
+  body: {
+    verification_id: "ver_1",
+    openid4vp_uri: "openid4vp://?x=1",
+    request_uri: "https://foundry.example/req/1",
+  },
+};
+const dcApiUnsignedOk = {
+  status: 200,
+  body: {
+    verification_id: "ver_dc",
+    protocol: "openid4vp-v1-unsigned",
+    dc_api_request: { client_id: "x509_hash:abc", nonce: "n1" },
+  },
+};
+const dcApiSignedOk = {
+  status: 200,
+  body: {
+    verification_id: "ver_dcs",
+    protocol: "openid4vp-v1-signed",
+    dc_api_request: { request: "eyJ0eXAi.eyJhdWQi.c2ln" },
+  },
+};
+
+function verifiedWith(claims: Record<string, unknown>) {
+  return {
+    status: 200,
+    body: {
+      state: "verified",
+      result: {
+        verified: true,
+        credentials: [{ query_id: "av_sdjwt", claims }],
+      },
+    },
+  };
+}
+
+beforeEach(() => {
+  foundryStub.replies = [];
+});
+
+function postStart(body: unknown, raw = false): Promise<Response> {
+  return start.POST(
+    new Request("http://localhost/api/age-checks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: raw ? (body as string) : JSON.stringify(body),
+    }),
+  );
+}
+
+function getStatus(id: string): Promise<Response> {
+  return status.GET(new Request(`http://localhost/api/age-checks/${id}`), {
+    params: Promise.resolve({ id }),
+  });
+}
+
+function postRelay(id: string, body: unknown): Promise<Response> {
+  return relay.POST(
+    new Request(`http://localhost/api/age-checks/${id}/dc-api-response`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+}
+
+const START_KEYS = ["dcApiProtocol", "dcApiRequest", "id", "openid4vpUri", "transport"];
+
+describe("POST /api/age-checks", () => {
+  it.each([
+    ["request_uri", requestUriOk],
+    ["dc_api", dcApiUnsignedOk],
+    ["dc_api_signed", dcApiSignedOk],
+  ])("answers 201 with every member for %s", async (transport, reply) => {
+    foundryStub.replies = [reply];
+    const response = await postStart({ requiredAge: 18, transport });
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(201);
+    expect(Object.keys(body).sort()).toEqual(START_KEYS);
+    expect(body.transport).toBe(transport);
+  });
+
+  it.each([[{ requiredAge: 17, transport: "request_uri" }], [{ requiredAge: "16", transport: "request_uri" }], [{ transport: "request_uri" }]])(
+    "answers 400 invalid_required_age for %j",
+    async (payload) => {
+      const response = await postStart(payload);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid_required_age" });
+    },
+  );
+
+  it("answers 400 invalid_request for an unknown transport", async () => {
+    const response = await postStart({ requiredAge: 18, transport: "qr" });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+  });
+
+  it("answers 400 invalid_request for a non-JSON body", async () => {
+    const response = await postStart("not json", true);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+  });
+
+  it("answers 502 when foundry fails", async () => {
+    foundryStub.replies = [{ status: 500, body: { error: "boom" } }];
+    const response = await postStart({ requiredAge: 18, transport: "request_uri" });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "foundry_unavailable" });
+  });
+});
+
+describe("GET /api/age-checks/{id}", () => {
+  async function started(reply: { status: number; body: unknown } = requestUriOk): Promise<string> {
+    foundryStub.replies = [reply];
+    const response = await postStart({ requiredAge: 18, transport: "request_uri" });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  it("answers exactly { state } while pending", async () => {
+    const id = await started();
+    foundryStub.replies = [{ status: 200, body: { state: "pending" } }];
+    const response = await getStatus(id);
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(Object.keys(body)).toEqual(["state"]);
+    expect(JSON.stringify(body)).not.toContain("openid4vp");
+  });
+
+  it("answers verified when the claim is true", async () => {
+    const id = await started();
+    foundryStub.replies = [verifiedWith({ age_over_18: true })];
+    const body = await (await getStatus(id)).json();
+    expect(body).toEqual({ state: "verified" });
+  });
+
+  it("answers failureReason when the claim is false", async () => {
+    const id = await started();
+    foundryStub.replies = [verifiedWith({ age_over_18: false })];
+    const body = (await (await getStatus(id)).json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["failureReason", "state"]);
+    expect(body.failureReason).toBe("age_not_confirmed");
+  });
+
+  it("answers 404 for an unknown id", async () => {
+    const response = await getStatus("nope");
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
+  });
+});
+
+describe("POST /api/age-checks/{id}/dc-api-response", () => {
+  async function startedAs(transport: string, reply: { status: number; body: unknown }): Promise<string> {
+    foundryStub.replies = [reply];
+    const response = await postStart({ requiredAge: 18, transport });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  it("answers 404 for an unknown id", async () => {
+    const response = await postRelay("nope", { response: "r" });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
+  });
+
+  it("answers 409 for a request_uri session", async () => {
+    const id = await startedAs("request_uri", requestUriOk);
+    const response = await postRelay(id, { response: "r" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "not_dc_api" });
+  });
+
+  it("answers 204 with an empty body for a DC API session", async () => {
+    const id = await startedAs("dc_api_signed", dcApiSignedOk);
+    foundryStub.replies = [{ status: 200, body: {} }];
+    const response = await postRelay(id, { response: "r" });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+  });
+
+  it("answers 502 when foundry refuses the answer", async () => {
+    const id = await startedAs("dc_api_signed", dcApiSignedOk);
+    foundryStub.replies = [
+      { status: 400, body: { error: "verification failed: KB-JWT audience mismatch" } },
+    ];
+    const response = await postRelay(id, { response: "r" });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "foundry_unavailable" });
+  });
+
+  it("answers 400 for a body without response", async () => {
+    const response = await postRelay("whatever", {});
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+  });
+});
