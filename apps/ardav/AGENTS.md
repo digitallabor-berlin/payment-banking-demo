@@ -48,10 +48,9 @@ too was not measured). `pnpm build` needs a placeholder
 image, the build-stage `ENV` block needs that placeholder too. Secrets go in
 `apps/ardav/.env.local`, never in source.
 
-`apps/ardav/.env.example` must contain `FOUNDRY_ADMIN_URL` and
-`FOUNDRY_ADMIN_KEY` and must **not** contain `AGE_VERIFICATION_REQUEST_URL`.
-Agents cannot write that file (permission-denied), so it has to be edited by a
-person; until then it still describes the Silver Bullet setup.
+`apps/ardav/.env.example` lists `FOUNDRY_ADMIN_URL`, `FOUNDRY_ADMIN_KEY`
+(pre-filled with a quickstart foundry's `dev-admin-key`) and `TMDB_API_KEY`.
+Agents cannot read or write that file (permission-denied), so a person edits it.
 
 `app/page.tsx` is `force-dynamic` **on purpose**: it reads `?dcapi=` from
 `searchParams` on the server and passes the parsed form to the client as a prop,
@@ -246,7 +245,6 @@ Browser-only behaviour no test covers (no vitest project matches `.tsx`):
    has run only against stubbed `fetch`.
 2. **Deployment.** ardav is not in the Docker image and no manifest runs it; the
    deployed foundry's `dc_api_expected_origins` would also need ardav's origin.
-3. **`.env.example`** needs the edit described under Environment.
 
 ## Testing
 
