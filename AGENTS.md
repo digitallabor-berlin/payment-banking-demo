@@ -22,10 +22,12 @@ external Rust issuer/verifier (`foundry`, at `../foundry`):
 owner** of credential state — the merchant never persists it.
 
 `apps/ardav` is the ARD Videothek age-verification demo, moved in from
-`../ardav` (a Vite + Supabase app) on 2026-12-02. It has no database and does
-**not** use `foundry` yet: the browser asks the Silver Bullet API for a signed
-request and accepts the wallet's answer unverified. Connecting it to
-`@demo/foundry-client` is the next session's work and the reason for the move.
+`../ardav` (a Vite + Supabase app) on 2026-12-02. It has no database. Since
+2026-12-03 its server drives `foundry` through `@demo/foundry-client` with an
+inline `av_sdjwt` DCQL query for 16 or 18, relays a DC API answer to foundry,
+and plays a film only on foundry's `verified` verdict plus a strict
+`age_over_<N> === true`; the Silver Bullet API is gone. Open sessions live in
+memory. The wallet leg has never been exercised (see Known-unverifiable).
 
 ## Layout
 
@@ -35,7 +37,7 @@ docker-entrypoint.sh  Takes `bank` or `merchant`; anything else exits 64
 .dockerignore       Must live here, at the build-context root
 apps/bank/          Next.js 15, port 3001, English by default + German switcher
 apps/merchant/      Next.js 15, port 3000, English UI
-apps/ardav/         Next.js 15, port 3002, German UI, no database
+apps/ardav/         Next.js 15, port 3002, German UI, no database; verifies through foundry
 packages/foundry-client/   Typed client for foundry's admin API
 packages/ui/        Shared hooks + QrCanvas (NOT shared design tokens)
 docs/superpowers/specs/    Design spec — the source of truth
@@ -60,11 +62,38 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm check` | `typecheck && test` across all 5 projects — **the gate** |
 | `pnpm migrate` | Apply migrations to both databases (ardav has none) |
 | `pnpm seed` | Reset both databases to fixtures (idempotent, destructive; ardav has none) |
-| `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
+| `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs `FOUNDRY_ADMIN_KEY` (any placeholder) |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1424 tests** (986 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
-measured 2026-12-02.
+**1552 tests** (986 bank + 295 merchant + 218 ardav + 16 foundry-client + 37 ui),
+ardav, foundry-client and ui measured 2026-12-03; bank and merchant carried
+from 2026-12-02, not re-measured (see the next paragraph).
+
+That was **1424** before the foundry age-check work, which added **128**, all
+in `apps/ardav`: +2 net in `env.test.ts` (four added for `FOUNDRY_*`, three
+Silver Bullet tests deleted, one added asserting the old variable is gone), 16
+in the copied `lib/transport.test.ts`, 25 in the new `lib/age-query.test.ts`,
+17 in `lib/age-verdict.test.ts`, 8 in `lib/age-check-store.test.ts`, 19 in
+`lib/age-checks.test.ts`, 18 in `app/api/age-checks/route.test.ts`, 15 in
+`lib/age-sheet-state.test.ts` plus 4 more for `pollsSession` from the review's
+fix pass, and 4 in `lib/age-check-copy.test.ts`. 2+16+25+17+8+19+18+19+4 = 128
+= 90 → 218, and the per-task running totals (110, 152, 179, 197, 216, 214, 218)
+agree with it; the `it()` counts were taken in the container's scratch copy.
+
+Three things that number hides. **The bank's 986 and the merchant's 295 are
+carried, not measured**: `better-sqlite3` does not build in the dev container,
+so those two projects' tests could not run there. No task touched either app,
+but the figure is an assumption until someone runs `pnpm check` on the host,
+and the user must. Typecheck of all five projects was green. **Nothing in
+`.tsx` or CSS is covered**, so the rewritten `AgeVerificationDrawer`, its
+StrictMode single-start guard, the close/reopen reset, the QR colours and the
+"QR-Code anzeigen" recovery rest on a browser check nobody has run; the
+checklist is in `apps/ardav/AGENTS.md`. And the review's fix pass added `pollsSession` because a refused DC API
+session was still being polled and the next tick pre-empted the recovery button
+— a behaviour found by reading, which is why four new tests were red only
+because the function did not exist yet; the pinned decisions that carry weight
+are the verdict's strict `=== true`, the cached-verdict re-read and the
+`await`-free click path.
 
 That was **1334** before the ARD Videothek move, and for the fourth time
 running every one of the four figures this file asserted was correct (986, 295,
@@ -1586,8 +1615,9 @@ them without reading the linked reasoning first.
   **`apps/ardav` is not in that image yet.** The entrypoint rejects it (exit 64)
   and no deployment manifest runs it. The Dockerfile builds per package with
   `--filter`, so having the app in the workspace does not break the image
-  build; adding it to the image is a separate change. ardav has no required env
-  var, so the build-stage `ENV` block would need no edit for it.
+  build; adding it to the image is a separate change. ardav now has a required
+  env var, `FOUNDRY_ADMIN_KEY`, so the build-stage `ENV` block would need a
+  placeholder for it at that point; `pnpm build` needs one today.
 
 - **Adding a no-default env var means editing the Dockerfile's build-stage
   `ENV` block too.** `env.ts` validates at import time and `**/.env.local` is
@@ -2729,24 +2759,31 @@ returned a `DigitalCredential`, no response has ever been relayed to
 `/dc-api-response`, and `submitDcApiResponse` has never been called against a
 real foundry.
 
-**ARD Videothek (`apps/ardav`), as of 2026-12-02.** The wallet step has never
+**ARD Videothek (`apps/ardav`), as of 2026-12-03.** The wallet step has never
 been exercised from this repo and the agent could not open the app in a
 browser: the dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a
 macOS path. What *was* verified, against real services: `GET /api/movies` under
 `pnpm dev` with no TMDB key returned 150 live titles from mediathekviewweb.de
-for `search=Tatort`, rated 16 and 6 by the keyword guess; the unit suite
-(90 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green. **Not
-verified by the agent:** any rendered screen, the age-chip filter, the detail
-and age-check sheets, the player, the side-by-side look against `../ardav`, TMDB
-(no key available — the poster and certification path ran only against stubs),
-and the Silver Bullet leg.
+for `search=Tatort`, rated 16 and 6 by the keyword guess (2026-12-02); the unit
+suite (218 tests, `fetch` stubbed) pins the rest; and `pnpm build` is green.
+**Not verified by the agent:** any rendered screen, the age-chip filter, the
+detail and age-check sheets, the player, the side-by-side look against `../ardav`
+and TMDB (no key available — the poster and certification path ran only against
+stubs).
 
-The Silver Bullet leg is unobserved from here in the same sense as everything
-above: no wallet has answered it, and the app **accepts any answer without
-verifying it**. The expected local outcome is the failed sheet, because Silver
-Bullet's signed request names the origins it may be used from and
-`localhost:3002` is almost certainly not among them. That is recorded, not worked
-around.
+**The foundry age check has been exercised over HTTP on its failure paths only.**
+Against a real `pnpm dev` with `FOUNDRY_ADMIN_URL=http://127.0.0.1:9` (nothing
+listening): `POST /api/age-checks` for 16 answered 502 `foundry_unavailable`, for
+17 answered 400 `invalid_required_age`, `GET /api/age-checks/nope` answered 404
+and `GET /` answered 200. That is every route reached and **no foundry behind
+it**: there is no foundry build in the dev container, so no verification request
+was ever created, no `request_uri` was served, no `dc_api_response` was relayed
+and no verdict was read. No wallet has answered ardav, and the happy path
+(`verified`, the film playing) has run only against `fetch` stubs. The expected
+local failure is a refused relay when `http://localhost:3002` is missing from
+foundry's `dc_api_expected_origins`, which the sheet answers with "QR-Code
+anzeigen". `apps/ardav/AGENTS.md` carries the checklist for a person with a
+foundry, a tunnel and a phone.
 
 ## foundry
 

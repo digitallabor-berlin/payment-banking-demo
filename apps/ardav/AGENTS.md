@@ -16,8 +16,9 @@ search, and picks a title. For a title rated **16 or higher**
 (`requiresAgeVerification`, `parseInt(ageRating) >= 16`) the app asks for a
 wallet age proof before playing it, sending the title's own rating as
 `requiredAge`. Success shows a "verified" sheet and plays the film; failure shows
-a "failed" sheet with the reason. All UI copy is German and byte-identical to the
-old app.
+a "failed" sheet with the reason. All UI copy is German; the copy that existed
+in the old app is byte-identical, and the age check's new strings live in
+`lib/age-check-copy.ts`.
 
 ## Identity
 
@@ -32,17 +33,23 @@ old app.
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `PORT` | no | `3002` | Listen port (`pnpm start`) |
-| `AGE_VERIFICATION_REQUEST_URL` | no | `https://silver-bullet-api.digitallabor.dev/api/requests/age-verification` | Endpoint the **browser** POSTs `{ requiredAge }` to |
+| `FOUNDRY_ADMIN_URL` | no | `http://127.0.0.1:9000` | foundry's admin API, called by ardav's **server** only |
+| `FOUNDRY_ADMIN_KEY` | **yes** | — | Bearer key for that API; never reaches the browser |
 | `TMDB_API_KEY` | no | — | Posters and ratings from TMDB; empty is treated as absent |
 
-Nothing is required, so a fresh checkout runs without an `.env.local` and the
-Dockerfile's build-stage `ENV` block needs no edit for this app. Secrets go in
-`apps/ardav/.env.local`, never in source.
+`FOUNDRY_ADMIN_KEY` has no default, so the process fails at boot without it and
+`pnpm build` needs a placeholder (`FOUNDRY_ADMIN_KEY=build-placeholder`). If the
+app is ever added to the Docker image, the build-stage `ENV` block needs that
+placeholder too. Secrets go in `apps/ardav/.env.local`, never in source.
 
-`app/page.tsx` is `force-dynamic` **on purpose**: it passes
-`env.AGE_VERIFICATION_REQUEST_URL` to the client as a prop, and a statically
-prerendered page would freeze the build-time value into the HTML instead of the
-deployment's.
+`apps/ardav/.env.example` must contain `FOUNDRY_ADMIN_URL` and
+`FOUNDRY_ADMIN_KEY` and must **not** contain `AGE_VERIFICATION_REQUEST_URL`.
+Agents cannot write that file (permission-denied), so it has to be edited by a
+person; until then it still describes the Silver Bullet setup.
+
+`app/page.tsx` is `force-dynamic` **on purpose**: it reads `?dcapi=` from
+`searchParams` on the server and passes the parsed form to the client as a prop,
+so the button has its answer before the click.
 
 ## Where the catalogue comes from
 
@@ -92,26 +99,115 @@ discarded the first result).
 
 ## The age check
 
-`AgeVerificationDrawer.tsx` is the old flow unchanged: the browser POSTs
-`{ requiredAge }` to Silver Bullet, takes `authorizationRequestObject`, and calls
-`navigator.credentials.get` with protocol `openid4vp-v1-signed`. It requests an
-mdoc `eu.europa.ec.av.1` credential and **accepts any wallet answer without
-verifying it** — `console.log("… accepting without verification.")` is the whole
-verification. The decision of which message a failure shows lives in
-`lib/age-verification-error.ts` (unsupported / cancelled / other) so it is tested.
+ardav's **server** asks foundry for a verification request, the browser hands it
+to a wallet, and the film plays only on foundry's verdict. Nothing in the browser
+sees the admin key: `FoundryClient` is constructed only in server modules
+(`lib/foundry.ts`), and the drawer imports `AgeCheckStart` / `AgeCheckStatus`
+with `import type` only.
 
-- **The wallet step cannot succeed locally.** Silver Bullet's signed request
-  names the origins it may be used from; `localhost:3002` is almost certainly not
-  one. The expected local outcome is the "failed" sheet. Do not work around it.
-- **There is an `await fetch` between the click and `navigator.credentials.get`.**
-  The root `AGENTS.md` (DC API) says no `await` may run in that gap because Chrome
-  can consume the click's transient activation. The old app did exactly this and
-  the design deferred the fix: preserve today's behaviour and record the hazard.
-  Do not "tidy" it away without testing in a real wallet, and do not copy the
-  pattern into another app.
-- The Silver Bullet URL reaches the client **as a prop** from the server page
-  (`ArdApp → ARDMediathekApp → DetailScreen → AgeVerificationDrawer`), not via a
-  `NEXT_PUBLIC_` variable.
+Three routes under `app/api/age-checks/`, all `force-dynamic`:
+
+- `POST /api/age-checks` — body `{ requiredAge, transport }`. `requiredAge` is
+  exactly 16 or 18 (else 400 `invalid_required_age`); an unknown transport is 400
+  `invalid_request`; foundry unreachable or refusing is 502 `foundry_unavailable`.
+  The body is a named, return-type-annotated projection with its key set pinned
+  by a test.
+- `GET /api/age-checks/[id]` — polls foundry and returns `{ state,
+  failureReason? }` only, never the URI or the claims. An unknown id is 404. A
+  foundry call that throws leaves the session `pending`.
+- `POST /api/age-checks/[id]/dc-api-response` — relays the wallet's `response` to
+  foundry for a DC API session: 204, 404 unknown, 409 not a DC API session, 502
+  when foundry refuses it.
+
+**Sessions live in memory** (`lib/age-check-store.ts`, on `globalThis` so Next's
+dev reloads keep them), keyed by foundry's verification id and recording the
+required age and the transport foundry *served*. Pending lasts 300 s and entries
+are retained 900 s; a terminal verdict is cached on its entry, so a late poll
+re-reads it instead of 404ing or re-polling foundry. A restart loses open
+sessions and the sheet reads 404 → failed. The required age is **never** taken
+from the poll request.
+
+**The query is inline, not a named query.** `lib/age-query.ts` builds one
+credential query `av_sdjwt`, `format: "dc+sd-jwt"`,
+`meta.vct_values: ["https://creds.digitallabor.dev/vct/av"]` and a single claim
+`age_over_<N>`. That departs from the shop's named-queries-only rule on purpose:
+the shop's `payment_av` asks only for `age_over_18` and the deployed `av` named
+query's contents are unrecorded, and an inline query needs no query config on a
+local foundry. `vct_values` must stay present: foundry silently skips the vct
+match without it (GAP-VP-03) and any SD-JWT would answer. **`av_sdjwt` only —
+mdoc is dropped by decision**, so a wallet holding only an `eu.europa.ec.av.1`
+credential cannot unlock a film. No `transaction_data`.
+
+**The verdict** (`lib/age-verdict.ts`, written here rather than shared with the
+shop) is `verified` only when foundry's state is `verified`, `result.verified ===
+true`, a credential in `result.credentials` has `query_id === "av_sdjwt"`, and
+`claims["age_over_<N>"] === true` flat on it. A string `"true"`, a wrong or
+nested claim or another query id is `failed` with `age_not_confirmed`.
+
+**Transport** is the shop's and the bank's: `useDcApiSupport("get",
+"openid4vp-v1-signed")`, then `selectTransport` (`lib/transport.ts`, a copy of the
+merchant's) picks `request_uri`, `dc_api_signed` or, with `?dcapi=unsigned`,
+`dc_api`. The session is created when the sheet opens and detection has resolved,
+so the request is a prop before the click. The sheet's decisions live in
+`lib/age-sheet-state.ts` and `lib/age-check-copy.ts`; `lib/age-verification-error.ts`
+still maps client-side DC API errors.
+
+- **The `await` hazard is fixed.** The click handler's first statement after the
+  synchronous guards is `invokeDcGet(...)`; the request object arrives as a prop.
+  Do not put an `await` back in that gap.
+- **`dcError` is never cleared when the "QR-Code anzeigen" session arrives**; that
+  is what routes the new session to the QR branch. A DC API session has no URI, so
+  recovery mints a fresh `request_uri` session.
+- **A refused DC session is no longer polled** (`pollsSession`): foundry records
+  `Failed` on a refused relay, and the next tick would otherwise pre-empt the
+  recovery button.
+- **An `opening` counter** discards start, relay and error results that arrive
+  after the sheet was closed, so reopening never shows the previous session.
+- **Known residual race, accepted:** a poll landing between foundry recording a
+  refused answer and the 502 reaching the browser shows the failed sheet instead
+  of "QR-Code anzeigen". Reopening recovers.
+- **Playback is gated in the browser.** A person with devtools can still play a
+  film; server-gated streaming is out of scope.
+
+## Testing locally
+
+None of the wallet leg has been run. This checklist is for a person with a local
+foundry, a tunnel and a phone; the dev container has none of them.
+
+1. A local foundry config with `verifier.dc_api_expected_origins:
+   ["http://localhost:3002"]`. foundry rejects `dc_api_signed` outright when the
+   list is empty.
+2. A stable public HTTPS tunnel to foundry's wallet-facing listener, set as
+   `server.wallet_facing.public_base_url`, and a verifier leaf certificate whose
+   dNSName SAN is that host. Both the QR and the DC API path need it.
+3. `trust_anchors` holding the deployed `Foundry Root CA`, with the status list
+   reachable. Issuing an `…/vct/av` SD-JWT locally is the fallback.
+4. Prove s-you against foundry first: foundry's `/console`, the DCQL
+   `lib/age-query.ts` builds for 16, by QR. If that fails the blocker is the setup, not
+   ardav.
+5. `apps/ardav/.env.local` with `FOUNDRY_ADMIN_URL` and `FOUNDRY_ADMIN_KEY`.
+6. Firefox: a 16 film shows the QR at once and plays after scanning.
+7. Chrome: "Alter nachweisen" → Chrome's own QR → plays.
+8. Chrome with `http://localhost:3002` removed from the origin list: "QR-Code
+   anzeigen" appears, and the QR flow then succeeds.
+9. The dev network tab shows one `POST /api/age-checks` per opening.
+10. Closing and reopening the sheet starts fresh.
+11. An 18 film with a credential lacking `age_over_18` fails with the exact
+    `age_not_confirmed` copy.
+
+Browser-only behaviour no test covers (no vitest project matches `.tsx`):
+
+- Chrome shows no QR flash before the "Alter nachweisen" button.
+- `?dcapi=unsigned` produces a `dc_api` session and still works.
+- On a touch device "In Wallet öffnen" appears with the QR below it.
+- "Abbrechen" during preparing and during polling closes the sheet and stops
+  polling (network tab).
+- "Abbrechen" stays enabled while the wallet is open.
+- In dev, StrictMode may show two `GET /api/age-checks/{id}` when the poll mounts.
+  That is harmless; `POST` must still happen once per opening.
+- The accepted residual race above.
+- Visual: the QR colour is `#0c1428` on a white tile, and the link is styled as a
+  button.
 
 ## Conventions specific to this port
 
@@ -133,25 +229,30 @@ verification. The decision of which message a failure shows lives in
   ported — nothing uses them.
 - Design tokens stay per app, as everywhere in this repo.
 
-## What the next session must change
+## What remains
 
-The reason for the move. None of this is done:
-
-1. Replace the browser-side Silver Bullet call with a server route that uses
-   `@demo/foundry-client` (verification request by named query, DC API
-   transport, relay of the wallet's response).
-2. **Verify the wallet's answer server-side** instead of accepting it.
-3. Pick the credential type — the s-you age credential (`av-sparkasse` / `av`
-   on the bank side) — and the matching DCQL query.
-4. Then move the `await fetch` out of the click handler (the payload becomes a
-   prop before the click, as in the other two apps).
+1. **Run the checklist above.** No wallet has answered ardav, and the happy path
+   has run only against stubbed `fetch`.
+2. **Deployment.** ardav is not in the Docker image and no manifest runs it; the
+   deployed foundry's `dc_api_expected_origins` would also need ardav's origin.
+3. **`.env.example`** needs the edit described under Environment.
 
 ## Testing
 
-`pnpm --filter @demo/ardav test` → **90 tests**, measured 2026-12-02. Network
-calls are stubbed with `vi.stubGlobal("fetch")`. Verified against real services
-rather than stubs: a live `GET /api/movies?search=Tatort` (150 titles, ratings
-16 and 6, no TMDB key). Not verified by the agent: every rendered screen — the
-dev container has no Chrome, and `tools/cdp/cdp.mjs` hard-codes a macOS path
-and was left unchanged. Until that changes, browser verification of this app has
-to be run by a person with a browser.
+`pnpm --filter @demo/ardav test` → **218 tests**, measured 2026-12-03 (90 before
+the foundry age check). Per-file deltas: `env.test.ts` +2 net, `lib/transport.test.ts`
+16 (copied from the merchant), `lib/age-query.test.ts` 25, `lib/age-verdict.test.ts`
+17, `lib/age-check-store.test.ts` 8, `lib/age-checks.test.ts` 19,
+`app/api/age-checks/route.test.ts` 18, `lib/age-sheet-state.test.ts` 19 (15 plus 4
+for `pollsSession`), `lib/age-check-copy.test.ts` 4. Network calls are stubbed
+with `vi.stubGlobal("fetch")` or an injected `fetchImpl`.
+
+Verified over real HTTP, 2026-12-03, against `pnpm dev` with
+`FOUNDRY_ADMIN_URL=http://127.0.0.1:9` (nothing listening): `POST /api/age-checks`
+for 16 → 502 `foundry_unavailable`, for 17 → 400 `invalid_required_age`,
+`GET /api/age-checks/nope` → 404, `GET /` → 200. That exercises the failure paths
+only; no foundry, wallet or browser was involved. Also earlier: a live
+`GET /api/movies?search=Tatort` (150 titles, ratings 16 and 6, no TMDB key).
+Not verified by the agent: every rendered screen, and everything on the "Testing
+locally" checklist. The dev container has no Chrome and `tools/cdp/cdp.mjs`
+hard-codes a macOS path, so browser verification has to be run by a person.
