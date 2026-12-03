@@ -17,8 +17,10 @@ search, and picks a title. For a title rated **16 or higher**
 wallet age proof before playing it, sending the title's own rating as
 `requiredAge`. Success shows a "verified" sheet and plays the film; failure shows
 a "failed" sheet with the reason. All UI copy is German; the copy that existed
-in the old app is byte-identical, and the age check's new strings live in
-`lib/age-check-copy.ts`.
+in the old app is byte-identical except one sentence, and the age check's new
+strings live in `lib/age-check-copy.ts`. The age sheet's "Der Nachweis erfolgt
+über die Digital Credentials API" became "Der Nachweis erfolgt über Ihre Wallet"
+(2026-12-03), because the QR path does not use that API.
 
 ## Identity
 

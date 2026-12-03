@@ -237,8 +237,8 @@ export const AgeVerificationDrawer = ({
             <p className="font-bold leading-5 text-primary-foreground">Möchten Sie Ihr Alter jetzt nachweisen?</p>
 
             <p className="text-sm opacity-80">
-              Sie können Ihr Alter mit einem digitalen Ausweis aus Ihrer Wallet bestätigen. Der Nachweis erfolgt über die
-              Digital Credentials API – es werden nur die minimal nötigen Daten übermittelt.
+              Sie können Ihr Alter mit einem digitalen Ausweis aus Ihrer Wallet bestätigen. Der Nachweis erfolgt über Ihre
+              Wallet – es werden nur die minimal nötigen Daten übermittelt.
             </p>
           </div>
 
