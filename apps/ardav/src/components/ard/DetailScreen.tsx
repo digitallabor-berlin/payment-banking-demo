@@ -7,17 +7,26 @@ import { AgeVerificationFailedScreen } from "./AgeVerificationFailedScreen.js";
 import { useState } from "react";
 import type { ArdMovie } from "@/lib/movie.js";
 import { requiresAgeVerification } from "@/lib/age.js";
+import type { DcApiForm } from "@/lib/transport.js";
 
 const moviePlaceholder = "/movie-placeholder.jpg";
 
 interface DetailScreenProps {
   movie: ArdMovie;
-  ageVerificationUrl: string;
+  dcApiForm: DcApiForm;
   onPlay: () => void;
   onBack: () => void;
 }
 
-export const DetailScreen = ({ movie, ageVerificationUrl, onPlay, onBack }: DetailScreenProps) => {
+/**
+ * A title's detail page. "Abspielen" plays at once, or for a title rated 16 or
+ * higher first opens the age-check sheet; a confirmed age shows the "verified"
+ * sheet and then plays, a failed one shows the "failed" sheet with its message
+ * and returns to the catalogue.
+ *
+ * @param dcApiForm which DC API request form the age check asks for.
+ */
+export const DetailScreen = ({ movie, dcApiForm, onPlay, onBack }: DetailScreenProps) => {
   const [showAgeVerification, setShowAgeVerification] = useState(false);
   const [showVerified, setShowVerified] = useState(false);
   const [showFailed, setShowFailed] = useState(false);
@@ -108,7 +117,7 @@ export const DetailScreen = ({ movie, ageVerificationUrl, onPlay, onBack }: Deta
 
       <AgeVerificationDrawer
         requiredAge={movie.ageRating}
-        ageVerificationUrl={ageVerificationUrl}
+        dcApiForm={dcApiForm}
         show={showAgeVerification}
         onClose={() => setShowAgeVerification(false)}
         onVerified={handleVerified}
