@@ -181,8 +181,34 @@ still maps client-side DC API errors.
 
 ## Testing locally
 
-None of the wallet leg has been run. This checklist is for a person with a local
-foundry, a tunnel and a phone; the dev container has none of them.
+**Run by the user on 2026-12-04, reported rather than measured here.** The setup:
+a local foundry in Docker behind a Microsoft devtunnel, verifying only. The
+credentials came from the deployed bank, and foundry trusted them through a
+`trust_anchors` entry pinning the deployed signing leaf (`CN=Foundry
+issuer_sdjwt`, issued by `Foundry Root CA (foundry.digitallabor.dev)`), because
+the root itself was not available. foundry's partial-chain validation accepts a
+leaf as an anchor. The pin breaks when the deployed key rotates.
+
+- **Item 4 passed:** in foundry's `/console`, the DCQL for 16 answered by s-you
+  over QR read `verified`, with `age_over_16` and `age_over_18` both `true`. The
+  deployed credential discloses both claims.
+- **The QR path works end to end:** the age check in ardav verified and the film
+  played.
+- **The DC API path FAILED and is a known limitation.** It failed with a wallet
+  that supports the DC API, and the bank's DC API flow failed the same way in the
+  same test. That points away from ardav, but the cause was not diagnosed: no
+  foundry log, no sheet state and no `?dcapi=unsigned` comparison were collected.
+  s-you itself cannot answer DC API requests (no iOS support in it yet), so it is
+  no use for this path.
+- **Not run:** items 8–11 below and the browser-only list.
+
+One trap for the next tester: **the client fallback titles carry no `videoUrl`**,
+so without a TMDB key a verified check on a start-page title ends on "Kein Video
+verfügbar". Search results come from MediathekViewWeb with a real video URL; use
+search (e.g. `Tatort`) or set `TMDB_API_KEY`.
+
+The checklist is for a person with a local foundry, a tunnel and a phone; the dev
+container has none of them.
 
 1. A local foundry config with `verifier.dc_api_expected_origins:
    ["http://localhost:3002"]`. foundry rejects `dc_api_signed` outright when the
@@ -241,8 +267,9 @@ Browser-only behaviour no test covers (no vitest project matches `.tsx`):
 
 ## What remains
 
-1. **Run the checklist above.** No wallet has answered ardav, and the happy path
-   has run only against stubbed `fetch`.
+1. **Diagnose the DC API failure and finish the checklist above.** The QR path
+   has passed with a real wallet (2026-12-04); the DC API path has not, and items
+   8–11 were not run.
 2. **Deployment.** ardav is not in the Docker image and no manifest runs it; the
    deployed foundry's `dc_api_expected_origins` would also need ardav's origin.
 
@@ -263,5 +290,5 @@ for 16 → 502 `foundry_unavailable`, for 17 → 400 `invalid_required_age`,
 only; no foundry, wallet or browser was involved. Also earlier: a live
 `GET /api/movies?search=Tatort` (150 titles, ratings 16 and 6, no TMDB key).
 Not verified by the agent: every rendered screen, and everything on the "Testing
-locally" checklist. The dev container has no Chrome and `tools/cdp/cdp.mjs`
+locally" checklist. What the user ran is recorded there. The dev container has no Chrome and `tools/cdp/cdp.mjs`
 hard-codes a macOS path, so browser verification has to be run by a person.

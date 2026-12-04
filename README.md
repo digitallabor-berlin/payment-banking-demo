@@ -235,3 +235,11 @@ Deliberate, documented in the design doc §2:
   opening several sessions for one `pending` order; whichever the user
   completes wins and the rest expire in `foundry`. Double-charging is
   prevented by the bank's `idempotency_key`, not by a schema constraint.
+
+Not deliberate, and still open:
+
+- **ardav's same-device age check (Digital Credentials API) does not work yet.**
+  Tested 2026-12-04 against a local foundry: the QR code path verifies and
+  plays the film, while the DC API path failed with a wallet that supports
+  it. The bank's DC API flow failed the same way in that test. The cause is
+  not diagnosed; use the QR code ("QR-Code anzeigen") meanwhile.

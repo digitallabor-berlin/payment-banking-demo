@@ -27,7 +27,8 @@ owner** of credential state — the merchant never persists it.
 inline `av_sdjwt` DCQL query for 16 or 18, relays a DC API answer to foundry,
 and plays a film only on foundry's `verified` verdict plus a strict
 `age_over_<N> === true`; the Silver Bullet API is gone. Open sessions live in
-memory. The wallet leg has never been exercised (see Known-unverifiable).
+memory. A real wallet has passed the QR path; the DC API path failed and is a
+known limitation (see Known-unverifiable).
 
 ## Layout
 
@@ -2795,12 +2796,19 @@ and `GET /` answered 200. Start and status were reached over HTTP; the DC API
 relay route (`dc-api-response`) was not. There was **no foundry behind
 it**: there is no foundry build in the dev container, so no verification request
 was ever created, no `request_uri` was served, no `dc_api_response` was relayed
-and no verdict was read. No wallet has answered ardav, and the happy path
-(`verified`, the film playing) has run only against `fetch` stubs. The expected
-local failure is a refused relay when `http://localhost:3002` is missing from
-foundry's `dc_api_expected_origins`, which the sheet answers with "QR-Code
-anzeigen". `apps/ardav/AGENTS.md` carries the checklist for a person with a
-foundry, a tunnel and a phone.
+and no verdict was read. The expected local failure is a refused relay when
+`http://localhost:3002` is missing from foundry's `dc_api_expected_origins`, which
+the sheet answers with "QR-Code anzeigen". `apps/ardav/AGENTS.md` carries the
+checklist for a person with a foundry, a tunnel and a phone.
+
+**That person ran it on 2026-12-04, reported rather than measured here.** The
+setup was a local foundry behind a devtunnel, credentials from the deployed bank,
+and the deployed signing leaf pinned as a trust anchor. The **QR path passed end
+to end** with s-you: the age check verified and the film played. **The DC API path
+failed**, with a wallet that supports it, and the bank's DC API flow failed the
+same way in the same test, so it is recorded as a known limitation rather than an
+ardav defect. Its cause was not diagnosed. Details and the unrun items are in
+`apps/ardav/AGENTS.md` under "Testing locally".
 
 ## foundry
 
