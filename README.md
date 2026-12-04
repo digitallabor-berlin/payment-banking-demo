@@ -248,3 +248,9 @@ Not deliberate, and still open:
   in foundry's `verifier.dc_api_expected_origins` (without it, the relay
   answers 502). Use ardav's QR code ("QR-Code anzeigen") for cross-device
   meanwhile.
+- **No return to the browser after a same-device QR or deep-link presentation.**
+  foundry answers the wallet's `direct_post` without a `redirect_uri`, so the
+  wallet stays open and the person switches back by hand. That affects ardav,
+  the bank and the shop alike, and was observed with s-you on iOS. It needs a
+  foundry change: see
+  [`docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md`](docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md).

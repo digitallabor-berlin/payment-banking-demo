@@ -206,7 +206,14 @@ leaf as an anchor. The pin breaks when the deployed key rotates.
   fixed it. Any origin ardav is served from must be listed.
 - foundry's `dc_api_accept_legacy_web_origin_audience` was switched on after
   that, for the cross-device retry. It was off for the successful same-device
-  run. That points away from ardav, but the cause was not diagnosed: no
+  run. Cross-device still failed with it on.
+- **Same-device over QR or deep link with s-you on iOS does not return to the
+  browser.** foundry answers the wallet's `direct_post` with the verification
+  result and no `redirect_uri`, and its admin API has no field for one, so the
+  wallet has nowhere to send the person. They switch back by hand. The sheet
+  keeps polling and should then show the verdict, but that was not reported. This
+  is a foundry limitation, written up in
+  `docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md`. That points away from ardav, but the cause was not diagnosed: no
   foundry log, no sheet state and no `?dcapi=unsigned` comparison were collected.
   s-you itself cannot answer DC API requests (no iOS support in it yet), so it is
   no use for this path.
