@@ -98,8 +98,11 @@ container's scratch copy, not by a repo-root `pnpm check`.
 Three things that number hides. **The bank's 986 and the merchant's 295 are
 carried, not measured**: `better-sqlite3` does not build in the dev container,
 so those two projects' tests could not run there. No task touched either app,
-but the figure is an assumption until someone runs `pnpm check` on the host,
-and the user must. Typecheck of all five projects was green. **Nothing in
+but the figure is an assumption until someone runs `pnpm check` on the host.
+The user did, on Windows on 2026-12-04, after `fa34da3` closed each test
+database before deleting its temp folder (the EPERM fix), and reported it
+green. The per-project counts were not reported, so 986 and 295 remain carried.
+Typecheck of all five projects was green. **Nothing in
 `.tsx` or CSS is covered**, so the rewritten `AgeVerificationDrawer`, its
 StrictMode single-start guard, the close/reopen reset, the QR colours and the
 "QR-Code anzeigen" recovery rest on a browser check nobody has run; the
