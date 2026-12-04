@@ -243,6 +243,8 @@ Not deliberate, and still open:
   QR code verifies and plays the film, while the DC API request handed from
   the desktop browser to a phone (the browser's own QR code) failed with a
   wallet that supports it. The bank's DC API flow failed the same way in that
-  test. The cause is not diagnosed, and a same-device DC API request (browser
-  and wallet on one phone) was not tried. Use ardav's QR code ("QR-Code
-  anzeigen") meanwhile.
+  test. The cause is not diagnosed. Same-device works: browser and wallet on
+  one Android phone, with ardav opened through a tunnel whose origin is listed
+  in foundry's `verifier.dc_api_expected_origins` (without it, the relay
+  answers 502). Use ardav's QR code ("QR-Code anzeigen") for cross-device
+  meanwhile.

@@ -197,8 +197,16 @@ leaf as an anchor. The pin breaks when the deployed key rotates.
 - **The DC API path FAILED cross-device and is a known limitation.** The request
   was handed from the desktop browser to a phone through the browser's own QR
   code. It failed with a wallet that supports the DC API, and the bank's DC API
-  flow failed the same way in the same test. A same-device DC API request
-  (browser and wallet on one phone) was not tried. That points away from ardav, but the cause was not diagnosed: no
+  flow failed the same way in the same test.
+- **The DC API path works same-device on Android**, with browser and wallet on
+  one phone and ardav opened through a devtunnel for port 3002. It first failed
+  with `POST /api/age-checks/{id}/dc-api-response` → **502**, because the
+  tunnel's origin (`https://<host>-3002.euw.devtunnels.ms`) was not in foundry's
+  `verifier.dc_api_expected_origins`. Adding that origin and restarting foundry
+  fixed it. Any origin ardav is served from must be listed.
+- foundry's `dc_api_accept_legacy_web_origin_audience` was switched on after
+  that, for the cross-device retry. It was off for the successful same-device
+  run. That points away from ardav, but the cause was not diagnosed: no
   foundry log, no sheet state and no `?dcapi=unsigned` comparison were collected.
   s-you itself cannot answer DC API requests (no iOS support in it yet), so it is
   no use for this path.
