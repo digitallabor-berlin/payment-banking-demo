@@ -238,8 +238,11 @@ Deliberate, documented in the design doc §2:
 
 Not deliberate, and still open:
 
-- **ardav's same-device age check (Digital Credentials API) does not work yet.**
-  Tested 2026-12-04 against a local foundry: the QR code path verifies and
-  plays the film, while the DC API path failed with a wallet that supports
-  it. The bank's DC API flow failed the same way in that test. The cause is
-  not diagnosed; use the QR code ("QR-Code anzeigen") meanwhile.
+- **ardav's age check over the Digital Credentials API does not work
+  cross-device yet.** Tested 2026-12-04 against a local foundry: ardav's own
+  QR code verifies and plays the film, while the DC API request handed from
+  the desktop browser to a phone (the browser's own QR code) failed with a
+  wallet that supports it. The bank's DC API flow failed the same way in that
+  test. The cause is not diagnosed, and a same-device DC API request (browser
+  and wallet on one phone) was not tried. Use ardav's QR code ("QR-Code
+  anzeigen") meanwhile.

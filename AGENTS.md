@@ -27,8 +27,8 @@ owner** of credential state — the merchant never persists it.
 inline `av_sdjwt` DCQL query for 16 or 18, relays a DC API answer to foundry,
 and plays a film only on foundry's `verified` verdict plus a strict
 `age_over_<N> === true`; the Silver Bullet API is gone. Open sessions live in
-memory. A real wallet has passed the QR path; the DC API path failed and is a
-known limitation (see Known-unverifiable).
+memory. A real wallet has passed the QR path; the DC API path failed
+cross-device and is a known limitation (see Known-unverifiable).
 
 ## Layout
 
@@ -2805,7 +2805,8 @@ checklist for a person with a foundry, a tunnel and a phone.
 setup was a local foundry behind a devtunnel, credentials from the deployed bank,
 and the deployed signing leaf pinned as a trust anchor. The **QR path passed end
 to end** with s-you: the age check verified and the film played. **The DC API path
-failed**, with a wallet that supports it, and the bank's DC API flow failed the
+failed cross-device** (desktop browser to phone via the browser's own QR code; a
+same-device request was not tried), with a wallet that supports it, and the bank's DC API flow failed the
 same way in the same test, so it is recorded as a known limitation rather than an
 ardav defect. Its cause was not diagnosed. Details and the unrun items are in
 `apps/ardav/AGENTS.md` under "Testing locally".

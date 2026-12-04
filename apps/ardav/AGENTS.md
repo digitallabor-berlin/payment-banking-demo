@@ -194,9 +194,11 @@ leaf as an anchor. The pin breaks when the deployed key rotates.
   deployed credential discloses both claims.
 - **The QR path works end to end:** the age check in ardav verified and the film
   played.
-- **The DC API path FAILED and is a known limitation.** It failed with a wallet
-  that supports the DC API, and the bank's DC API flow failed the same way in the
-  same test. That points away from ardav, but the cause was not diagnosed: no
+- **The DC API path FAILED cross-device and is a known limitation.** The request
+  was handed from the desktop browser to a phone through the browser's own QR
+  code. It failed with a wallet that supports the DC API, and the bank's DC API
+  flow failed the same way in the same test. A same-device DC API request
+  (browser and wallet on one phone) was not tried. That points away from ardav, but the cause was not diagnosed: no
   foundry log, no sheet state and no `?dcapi=unsigned` comparison were collected.
   s-you itself cannot answer DC API requests (no iOS support in it yet), so it is
   no use for this path.
