@@ -34,8 +34,8 @@ Known-unverifiable).
 ## Layout
 
 ```
-Dockerfile          ONE image containing bank and merchant (ardav is not in it yet)
-docker-entrypoint.sh  Takes `bank` or `merchant`; anything else exits 64
+Dockerfile          ONE image containing bank, merchant and ardav
+docker-entrypoint.sh  Takes `bank`, `merchant` or `ardav`; anything else exits 64
 .dockerignore       Must live here, at the build-context root
 apps/bank/          Next.js 15, port 3001, English by default + German switcher
 apps/merchant/      Next.js 15, port 3000, English UI
@@ -1621,8 +1621,8 @@ them without reading the linked reasoning first.
   against current Node's V8 (`GetPrototype`, `Context::GetIsolate`,
   `PropertyCallbackInfo::This` were removed).
 
-- **There is ONE Dockerfile, at the repo root, producing ONE image for both
-  apps.** The entrypoint takes `bank` or `merchant`. Its `pnpm install` runs
+- **There is ONE Dockerfile, at the repo root, producing ONE image for all
+  three apps.** The entrypoint takes `bank`, `merchant` or `ardav`. Its `pnpm install` runs
   *after* `COPY . .` on purpose: `.npmrc` sets `node-linker=hoisted`, so
   third-party packages hoist to the root `node_modules` but the `@demo/*`
   workspace links exist only in `apps/<app>/node_modules` (verified:
@@ -1630,12 +1630,11 @@ them without reading the linked reasoning first.
   `/repo/node_modules` drops them and `next build` cannot resolve `@demo/ui`.
   Do not "optimise" this back into a separate deps stage.
 
-  **`apps/ardav` is not in that image yet.** The entrypoint rejects it (exit 64)
-  and no deployment manifest runs it. The Dockerfile builds per package with
-  `--filter`, so having the app in the workspace does not break the image
-  build; adding it to the image is a separate change. ardav now has a required
-  env var, `FOUNDRY_ADMIN_KEY`, so the build-stage `ENV` block would need a
-  placeholder for it at that point; `pnpm build` needs one today.
+  **`apps/ardav` is in the image** (standalone tree at `/app/ardav/`, port
+  3002). It has no database, so it copies no `drizzle/` and the entrypoint sets
+  no `DATABASE_PATH` for it. Its one required env var, `FOUNDRY_ADMIN_KEY`, is
+  already covered by the build-stage `ENV` block's placeholder. Not yet built
+  or run as a container: no container runtime was available when it was added.
 
 - **Adding a no-default env var means editing the Dockerfile's build-stage
   `ENV` block too.** `env.ts` validates at import time and `**/.env.local` is

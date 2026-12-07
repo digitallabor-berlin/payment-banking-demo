@@ -29,7 +29,9 @@ strings live in `lib/age-check-copy.ts`. The age sheet's "Der Nachweis erfolgt
   `better-sqlite3`, no edge `IgnorePlugin` — `pnpm migrate` and `pnpm seed` skip
   it. `next.config.ts` sets the `extensionAlias` hook (see the root file) and
   `transpilePackages` for the workspace packages.
-- **Not in the Docker image yet.** The root entrypoint rejects `ardav`.
+- **In the root Docker image** as `args: ["ardav"]`; the entrypoint defaults
+  `PORT` to 3002 and sets no `DATABASE_PATH`. Not yet built or run as a
+  container.
 
 ## Environment
 
@@ -44,8 +46,8 @@ strings live in `lib/age-check-copy.ts`. The age sheet's "Der Nachweis erfolgt
 `pnpm dev` therefore needs `apps/ardav/.env.local` (ardav exits 1 at boot
 without it; whether the root `pnpm dev --parallel` then stops bank and merchant
 too was not measured). `pnpm build` needs a placeholder
-(`FOUNDRY_ADMIN_KEY=build-placeholder`). If the app is ever added to the Docker
-image, the build-stage `ENV` block needs that placeholder too. Secrets go in
+(`FOUNDRY_ADMIN_KEY=build-placeholder`); in the Docker image the build-stage
+`ENV` block's `FOUNDRY_ADMIN_KEY=build-only` covers it. Secrets go in
 `apps/ardav/.env.local`, never in source.
 
 `apps/ardav/.env.example` lists `FOUNDRY_ADMIN_URL`, `FOUNDRY_ADMIN_KEY`
@@ -287,8 +289,10 @@ Browser-only behaviour no test covers (no vitest project matches `.tsx`):
 1. **Diagnose the DC API failure and finish the checklist above.** The QR path
    has passed with a real wallet (2026-12-04); the DC API path has not, and items
    8–11 were not run.
-2. **Deployment.** ardav is not in the Docker image and no manifest runs it; the
-   deployed foundry's `dc_api_expected_origins` would also need ardav's origin.
+2. **Deployment.** ardav is in the Docker image, and the `dl-infra-k8s` branch
+   `pbd-ardav-deployment` runs it at `https://ard-mediathek.digitallabor.dev` and
+   adds that origin to the deployed foundry's `dc_api_expected_origins`. Neither
+   the image nor the deployment has been built or run yet.
 
 ## Testing
 

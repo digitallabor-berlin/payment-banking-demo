@@ -122,9 +122,8 @@ Put real values in `apps/ardav/.env.local`, never in source.
 ### Building the image
 
 There is **one** `Dockerfile`, at the repository root, and it produces **one**
-image containing both apps. `apps/ardav` is **not in the image yet**, and the
-entrypoint does not accept it. The entrypoint argument selects which one a
-container runs. The build context is the repository root, because a pnpm
+image containing all three apps. The entrypoint argument (`bank`, `merchant` or
+`ardav`) selects which one a container runs. The build context is the repository root, because a pnpm
 workspace build needs the root manifests and the `packages/` sources. Use
 `podman` (docker is not installed here); the CLIs are drop-in for this
 Dockerfile.
@@ -140,16 +139,21 @@ podman run -d --name pbd-bank -p 3001:3001 \
 podman run -d --name pbd-merchant -p 3000:3000 \
   -e FOUNDRY_ADMIN_KEY=x -e BANK_API_KEY=x -e MERCHANT_NAME=Larder \
   payment-demo:dev merchant
+
+podman run -d --name pbd-ardav -p 3002:3002 \
+  -e FOUNDRY_ADMIN_KEY=x \
+  payment-demo:dev ardav
 ```
 
-The entrypoint defaults `PORT` (bank 3001, merchant 3000) and `DATABASE_PATH`
-(`/data/<app>.db`, the image's declared `VOLUME`) per app, so the two commands
-above need no further configuration. `env.ts` defaults `DATABASE_PATH` to a
+The entrypoint defaults `PORT` (bank 3001, merchant 3000, ardav 3002) and, for
+bank and merchant, `DATABASE_PATH` (`/data/<app>.db`, the image's declared
+`VOLUME`) per app, so the commands above need no further configuration. ardav
+has no database, so it gets no `DATABASE_PATH`. `env.ts` defaults `DATABASE_PATH` to a
 *relative* `./data/<app>.db`, which resolves under the app directory — owned by
 root and unwritable by the image's non-root user. An explicit value still wins,
 and the Kubernetes manifest sets both.
 
-Anything other than `bank` or `merchant` exits `64` (`EX_USAGE`) with a usage
+Anything other than `bank`, `merchant` or `ardav` exits `64` (`EX_USAGE`) with a usage
 message, rather than silently starting the wrong app.
 
 A local build on Apple Silicon produces an `arm64` image, useful for checking
