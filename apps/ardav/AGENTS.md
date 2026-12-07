@@ -30,8 +30,8 @@ strings live in `lib/age-check-copy.ts`. The age sheet's "Der Nachweis erfolgt
   it. `next.config.ts` sets the `extensionAlias` hook (see the root file) and
   `transpilePackages` for the workspace packages.
 - **In the root Docker image** as `args: ["ardav"]`; the entrypoint defaults
-  `PORT` to 3002 and sets no `DATABASE_PATH`. Not yet built or run as a
-  container.
+  `PORT` to 3002 and sets no `DATABASE_PATH`. Deployed at
+  `https://ard-mediathek.digitallabor.dev` (see "Deployed" below).
 
 ## Environment
 
@@ -284,15 +284,29 @@ Browser-only behaviour no test covers (no vitest project matches `.tsx`):
   ported — nothing uses them.
 - Design tokens stay per app, as everywhere in this repo.
 
+## Deployed
+
+Since 2026-12-07 at `https://ard-mediathek.digitallabor.dev`, from the shared
+image, in namespace `payment-banking-demo` of `dl-infra-k8s` (one replica,
+because the age-check store is in memory). The deployed foundry lists that
+origin in `verifier.dc_api_expected_origins`. No `TMDB_API_KEY` is set there.
+
+**Run by the user on 2026-12-07 against the deployment, reported rather than
+measured here:** the site loads and the catalogue renders; an age check
+verified and the film played **both over QR and over the DC API**. Whether the
+DC API run was same-device or cross-device was not recorded, so the cross-device
+failure from the local test (above) is neither confirmed nor ruled out against
+the deployed foundry.
+
 ## What remains
 
-1. **Diagnose the DC API failure and finish the checklist above.** The QR path
-   has passed with a real wallet (2026-12-04); the DC API path has not, and items
-   8–11 were not run.
-2. **Deployment.** ardav is in the Docker image, and the `dl-infra-k8s` branch
-   `pbd-ardav-deployment` runs it at `https://ard-mediathek.digitallabor.dev` and
-   adds that origin to the deployed foundry's `dc_api_expected_origins`. Neither
-   the image nor the deployment has been built or run yet.
+1. **Pin down the DC API cross-device case and finish the checklist above.** The
+   QR path and a DC API run have passed against the deployment (2026-12-07); the
+   local cross-device failure (2026-12-04) is undiagnosed, and items 8–11 were
+   not run.
+2. **TMDB in the deployment.** Not configured; set it with `make secrets
+   TMDB_API_KEY=...` in `dl-infra-k8s/payment-banking-demo` if posters and
+   ratings are wanted.
 
 ## Testing
 

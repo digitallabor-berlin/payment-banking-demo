@@ -251,7 +251,8 @@ Not deliberate, and still open:
   one Android phone, with ardav opened through a tunnel whose origin is listed
   in foundry's `verifier.dc_api_expected_origins` (without it, the relay
   answers 502). Use ardav's QR code ("QR-Code anzeigen") for cross-device
-  meanwhile.
+  meanwhile. Against the deployment (2026-12-07) a DC API age check did
+  verify, but whether that run was cross-device was not recorded.
 - **No return to the browser after a same-device QR or deep-link presentation.**
   foundry answers the wallet's `direct_post` without a `redirect_uri`, so the
   wallet stays open and the person switches back by hand. That affects ardav,

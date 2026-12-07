@@ -1633,8 +1633,9 @@ them without reading the linked reasoning first.
   **`apps/ardav` is in the image** (standalone tree at `/app/ardav/`, port
   3002). It has no database, so it copies no `drizzle/` and the entrypoint sets
   no `DATABASE_PATH` for it. Its one required env var, `FOUNDRY_ADMIN_KEY`, is
-  already covered by the build-stage `ENV` block's placeholder. Not yet built
-  or run as a container: no container runtime was available when it was added.
+  already covered by the build-stage `ENV` block's placeholder. Built by the
+  in-cluster Job and deployed at `https://ard-mediathek.digitallabor.dev` on
+  2026-12-07 (see `apps/ardav/AGENTS.md`, "Deployed").
 
 - **Adding a no-default env var means editing the Dockerfile's build-stage
   `ENV` block too.** `env.ts` validates at import time and `**/.env.local` is
