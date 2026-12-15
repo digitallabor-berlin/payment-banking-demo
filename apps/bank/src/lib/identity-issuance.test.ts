@@ -103,10 +103,17 @@ describe("pidClaims", () => {
     });
   });
 
-  it("returns null when the place of birth is missing", () => {
-    expect(
-      pidClaims({ ...userRow("user_anna"), placeOfBirth: null }),
-    ).toBeNull();
+  // foundry only checks that a required top-level key is PRESENT, and a key
+  // holding null is present, so this guard is the only thing standing between
+  // a NULL column and an issued PID carrying a null claim.
+  it.each([
+    "givenName",
+    "familyName",
+    "birthdate",
+    "placeOfBirth",
+    "nationality",
+  ] as const)("returns null when %s is missing", (field) => {
+    expect(pidClaims({ ...userRow("user_anna"), [field]: null })).toBeNull();
   });
 
   it("ignores the address, which a PID does not carry", () => {
@@ -134,11 +141,15 @@ describe("bankIdClaims", () => {
   });
 
   it.each([
+    "givenName",
+    "familyName",
+    "birthdate",
     "streetAddress",
     "postalCode",
     "locality",
     "country",
-  ] as const)("returns null when the address field %s is missing", (field) => {
+    "nationality",
+  ] as const)("returns null when %s is missing", (field) => {
     expect(bankIdClaims({ ...userRow("user_ben"), [field]: null })).toBeNull();
   });
 
@@ -260,6 +271,23 @@ describe.each<IdentityCredentialTypeId>([
       expect(result).toEqual({ ok: false, reason: "identity_data_missing" });
       expect(captures).toHaveLength(0);
       expect(rowsFor("user_x")).toHaveLength(0);
+    });
+
+    it("refuses a customer missing only a shared field, before writing or calling anything", async () => {
+      db.update(users)
+        .set({ givenName: null })
+        .where(eq(users.id, "user_anna"))
+        .run();
+      const captures: Capture[] = [];
+      const result = await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_anna",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "identity_data_missing" });
+      expect(captures).toHaveLength(0);
+      expect(rowsFor("user_anna")).toHaveLength(0);
     });
 
     it("sends Ben's umlauts and ß to foundry as they are", async () => {
