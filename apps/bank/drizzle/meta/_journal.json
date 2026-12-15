@@ -71,6 +71,13 @@
       "when": 1792490859759,
       "tag": "0009_empty_major_mapleleaf",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797351970517,
+      "tag": "0010_hot_robbie_robertson",
+      "breakpoints": true
     }
   ]
 }

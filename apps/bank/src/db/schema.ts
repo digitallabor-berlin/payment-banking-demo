@@ -39,6 +39,29 @@ export const users = sqliteTable("users", {
   * number the moment this feature works.
   */
  phoneNumber: text("phone_number").notNull().default("+49 171 5555555"),
+ /**
+  * The customer's identity, the source of the PID and Bank-ID claims. Read
+  * only by `lib/identity-issuance.ts`; `displayName` stays independent of it.
+  *
+  * Nullable on purpose: no default identity would be honest. A customer with
+  * any of these missing cannot be issued either credential
+  * (`identity_data_missing`). Migration `0010` backfills the two seeded
+  * customers by id, because a deployed database is migrated, never re-seeded.
+  * Every value in this demo is invented.
+  *
+  * `birthdate` is `YYYY-MM-DD`; `country` and `nationality` are ISO 3166-1
+  * alpha-2 codes. One nationality per customer: the credentials'
+  * `nationalities` array is built from it.
+  */
+ givenName: text("given_name"),
+ familyName: text("family_name"),
+ birthdate: text("birthdate"),
+ placeOfBirth: text("place_of_birth"),
+ streetAddress: text("street_address"),
+ postalCode: text("postal_code"),
+ locality: text("locality"),
+ country: text("country"),
+ nationality: text("nationality"),
 });
 
 export const accounts = sqliteTable("accounts", {

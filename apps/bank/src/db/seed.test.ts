@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanLastFour } from "../lib/display-metadata.js";
 import { createDb, type Db } from "./index.js";
@@ -129,5 +130,50 @@ describe("seed invariants the phone-change flow depends on", () => {
     expect(db.select().from(users).all()).toHaveLength(2);
     expect(db.select().from(accounts).all()).toHaveLength(2);
     expect(db.select().from(cards).all()).toHaveLength(2);
+  });
+});
+
+describe("seed invariants the identity credentials depend on", () => {
+  /** The nine identity columns of one seeded user, nothing else. */
+  function identityOf(userId: string) {
+    const row = db.select().from(users).where(eq(users.id, userId)).get();
+    return {
+      givenName: row?.givenName,
+      familyName: row?.familyName,
+      birthdate: row?.birthdate,
+      placeOfBirth: row?.placeOfBirth,
+      streetAddress: row?.streetAddress,
+      postalCode: row?.postalCode,
+      locality: row?.locality,
+      country: row?.country,
+      nationality: row?.nationality,
+    };
+  }
+
+  it("gives both customers their invented identity", () => {
+    seed(db);
+
+    expect(identityOf("user_anna")).toEqual({
+      givenName: "Anna",
+      familyName: "Schmidt",
+      birthdate: "1988-04-12",
+      placeOfBirth: "Hamburg",
+      streetAddress: "Lindenweg 5",
+      postalCode: "20095",
+      locality: "Hamburg",
+      country: "DE",
+      nationality: "DE",
+    });
+    expect(identityOf("user_ben")).toEqual({
+      givenName: "Ben",
+      familyName: "Müller",
+      birthdate: "1979-11-03",
+      placeOfBirth: "München",
+      streetAddress: "Ahornstraße 21",
+      postalCode: "80331",
+      locality: "München",
+      country: "DE",
+      nationality: "DE",
+    });
   });
 });

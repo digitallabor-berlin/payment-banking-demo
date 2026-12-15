@@ -853,3 +853,52 @@ describe("phone_change_sessions", () => {
     expect(db.select().from(phoneChangeSessions).all()).toHaveLength(0);
   });
 });
+
+describe("users identity columns", () => {
+  it("accepts a user without identity data", () => {
+    db.insert(users)
+      .values({
+        id: "user_x",
+        username: "x",
+        passwordHash: "h",
+        displayName: "X",
+      })
+      .run();
+
+    const row = db.select().from(users).where(eq(users.id, "user_x")).get();
+    expect(row?.givenName).toBeNull();
+    expect(row?.nationality).toBeNull();
+  });
+
+  // A deployed database is migrated, never re-seeded, so the backfill in 0010
+  // is the only way the two demo customers get an identity there.
+  it("the 0010 migration backfills only the seeded customers", () => {
+    const sqlite = new Database(path.join(dir, "migrate.db"));
+    const tags = migrationTags();
+    const at = tags.findIndex((tag) => tag.startsWith("0010_"));
+    expect(at).toBeGreaterThan(0);
+    applyMigrations(sqlite, tags.slice(0, at));
+
+    sqlite.exec(`
+      INSERT INTO users (id, username, password_hash, display_name)
+        VALUES ('user_anna', 'anna', 'h', 'Anna Schmidt'),
+               ('user_ben', 'ben', 'h', 'Ben Müller'),
+               ('user_x', 'x', 'h', 'X');
+    `);
+
+    applyMigrations(sqlite, [tags[at]!]);
+
+    const read = (id: string) =>
+      sqlite.prepare(`SELECT * FROM users WHERE id = ?`).get(id) as Record<
+        string,
+        unknown
+      >;
+    expect(read("user_anna").given_name).toBe("Anna");
+    expect(read("user_anna").nationality).toBe("DE");
+    expect(read("user_ben").street_address).toBe("Ahornstraße 21");
+    expect(read("user_ben").place_of_birth).toBe("München");
+    expect(read("user_x").given_name).toBeNull();
+    expect(read("user_x").display_name).toBe("X");
+    sqlite.close();
+  });
+});

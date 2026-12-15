@@ -41,6 +41,18 @@ interface Fixture {
   panLast4: string;
   network: string;
   cardAlias: string;
+  /** Invented, never a real person's. Shape rules: see `users` in `schema.ts`. */
+  identity: {
+    givenName: string;
+    familyName: string;
+    birthdate: string;
+    placeOfBirth: string;
+    streetAddress: string;
+    postalCode: string;
+    locality: string;
+    country: string;
+    nationality: string;
+  };
 }
 
 const FIXTURES: Fixture[] = [
@@ -56,6 +68,17 @@ const FIXTURES: Fixture[] = [
     panLast4: "4242",
     network: "girocard",
     cardAlias: "Girocard",
+    identity: {
+      givenName: "Anna",
+      familyName: "Schmidt",
+      birthdate: "1988-04-12",
+      placeOfBirth: "Hamburg",
+      streetAddress: "Lindenweg 5",
+      postalCode: "20095",
+      locality: "Hamburg",
+      country: "DE",
+      nationality: "DE",
+    },
   },
   {
     userId: "user_ben",
@@ -71,6 +94,17 @@ const FIXTURES: Fixture[] = [
     // has branding assets for, and the merchant's fixtures already assume it.
     network: "girocard",
     cardAlias: "Kreditkarte",
+    identity: {
+      givenName: "Ben",
+      familyName: "Müller",
+      birthdate: "1979-11-03",
+      placeOfBirth: "München",
+      streetAddress: "Ahornstraße 21",
+      postalCode: "80331",
+      locality: "München",
+      country: "DE",
+      nationality: "DE",
+    },
   },
 ];
 
@@ -191,6 +225,7 @@ function seedWithin(db: Db, now: number): void {
         // demo's starting numbers are visible in the fixtures rather than only
         // in the schema — and so the two customers differ.
         phoneNumber: fixture.phoneNumber,
+        ...fixture.identity,
       })
       .run();
 
