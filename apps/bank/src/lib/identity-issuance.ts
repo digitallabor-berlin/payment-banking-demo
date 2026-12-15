@@ -185,3 +185,62 @@ export async function startIdentityIssuance(
     return { ok: false, reason: "foundry_unavailable" };
   }
 }
+
+/**
+ * Which identification a PID request claims to rest on, read from its JSON
+ * body `{"source": "eid"}`.
+ *
+ * `"eid"` (the s-you app's simulated eID scan) is the only source accepted
+ * today. `"in_person"` is reserved for in-person identification and refused
+ * like any other value, as are a missing `source`, a body that is not a JSON
+ * object, and an empty or unreadable body — a PID must never be issued on an
+ * identification nobody named. The decision lives here rather than in the
+ * route because route files carry no tests in this app.
+ *
+ * @param request The incoming request; its body is consumed.
+ * @returns `"eid"` when the body names that source, otherwise `"unsupported"`.
+ *   Never throws.
+ */
+export async function parsePidSource(
+  request: Request,
+): Promise<"eid" | "unsupported"> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return "unsupported";
+  }
+  const source =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>).source
+      : undefined;
+  return source === "eid" ? "eid" : "unsupported";
+}
+
+/**
+ * The HTTP answer for a `startIdentityIssuance` result, shared by the PID and
+ * the Bank-ID routes so the two cannot map a reason to different statuses.
+ *
+ * @returns 200 with `{ sessionId, offerUri, dcApiOffer, claims }`; 409
+ *   `{ error: "identity_data_missing" }`; 502 `{ error: "foundry_unavailable" }`.
+ */
+export function identityIssuanceHttp(result: StartIdentityIssuanceResult): {
+  status: 200 | 409 | 502;
+  body: Record<string, unknown>;
+} {
+  if (!result.ok) {
+    return {
+      status: result.reason === "identity_data_missing" ? 409 : 502,
+      body: { error: result.reason },
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      sessionId: result.sessionId,
+      offerUri: result.offerUri,
+      dcApiOffer: result.dcApiOffer,
+      claims: result.claims,
+    },
+  };
+}

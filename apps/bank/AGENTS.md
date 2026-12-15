@@ -52,8 +52,8 @@ table and never persists one — it only forwards a `credential_id` string.
 `users`, `accounts`, `cards`, `credentials`, `transactions`.
 
 - `credentials.credentialTypeId` is the type discriminator:
-  `com.emvco.dpc.card | sparkassencard | wero | av | av-sparkasse`, **defaulting
-  to the DPC**. The default is what made migration `0001`'s backfill automatic and kept
+  `com.emvco.dpc.card | sparkassencard | wero | sparkassen_auth | av |
+  av-sparkasse | pid | bank-id`, **defaulting to the DPC**. The default is what made migration `0001`'s backfill automatic and kept
   the eight pre-existing `insert(credentials)` sites compiling. The cost is real:
   an insert that *forgets* the field silently becomes a payment credential, so
   `startAvIssuance` names its type explicitly and a test asserts it, and
@@ -563,6 +563,58 @@ its own tile, offered for the EUDI Wallet **only**.
   not complete a checkout: foundry's `payment` / `payment_av` named queries
   declare only `dpc` and `sparkassencard`. `processPayment` *would* debit a Wero
   credential — there is a test — but nothing would ever present one.
+
+## Identity credentials (PID, Bank-ID)
+
+Two credentials for the s-you app, issued from identity data the bank holds,
+with a **pre-authorized code**. Spec:
+`docs/superpowers/specs/2026-12-15-identity-credentials-design.md`.
+
+| Endpoint | Body | Type id → vct |
+| --- | --- | --- |
+| `POST /api/credentials/pid` | `{"source":"eid"}` | `pid` → `urn:eudi:pid:1` |
+| `POST /api/credentials/bank-id` | none; any body is ignored | `bank-id` → `https://creds.digitallabor.dev/vct/bank-id` |
+
+| Status | Body | When |
+| --- | --- | --- |
+| 200 | `{ sessionId, offerUri, dcApiOffer, claims }` | offer created; `claims` is exactly the object sent to foundry, for the app's preview |
+| 400 | `{"error":"unsupported_source"}` | PID only: `source` missing, not `"eid"`, or the body is not a JSON object |
+| 401 | `{"error":"unauthenticated"}` | no session (`withSession`) |
+| 409 | `{"error":"identity_data_missing"}` | a column the type needs is NULL; **no** `credentials` row is written |
+| 502 | `{"error":"foundry_unavailable"}` | foundry refused or was unreachable; the row is `failed` |
+
+- **`lib/identity-issuance.ts` holds every decision**: `pidClaims` /
+  `bankIdClaims` build the claims, `parsePidSource` reads the PID body and
+  `identityIssuanceHttp` maps a result to its status, so both routes are
+  wiring and the HTTP contract is under test even though route files are not.
+  `startIdentityIssuance` is a sibling of `startAvIssuance`: no card, no join
+  key, row before foundry, no display metadata (foundry rejects it for any
+  non-DPC vct).
+- **The claims come from nine nullable `users` columns** (`given_name` …
+  `nationality`). Nullable because no default identity would be honest.
+  Migration `0010` backfills `user_anna` and `user_ben` by id, because a
+  deployed database is migrated, never re-seeded; `seed()` writes the same
+  values from `FIXTURES`. **Every value is invented** — no real person's data
+  in fixtures, tests or migrations. Values pass through verbatim, so
+  `Müller` / `Ahornstraße` reach foundry as UTF-8.
+- **`source: "in_person"` is reserved** for in-person identification and is a
+  400 today, like any other value. The eID scan itself is simulated in the app;
+  the bank never receives data from it.
+- **The dashboard does not list either type.** `lib/queries.ts` reads each
+  credential type explicitly, so `pid` and `bank-id` rows appear on no tile.
+  The status poll `GET /api/credentials/[id]/status` works for them unchanged.
+- **The Bank-ID route has no body parser**, for the authenticator route's
+  reason: one format, nothing to name.
+- **foundry must declare both types.** They are added to
+  `dl-infra-k8s/foundry/foundry_config.yml` (and `bank-id`'s type metadata to
+  `vct-manifest.yaml`) on that repo's `feature/identity-credentials` branch;
+  until that is rolled out, every call is a 502 with a `failed` row. foundry
+  validates and discloses claims by their **top-level** key only, so `address`
+  and `place_of_birth` are each one disclosure. The local
+  `../foundry/local-dev/config.yaml` (as of 2026-12-15) declares a different
+  `pid` — vct `https://localhost:8443/vct/pid`, claims `given_name` and
+  `birthdate` only — and no `bank-id`; foundry puts only DECLARED top-level
+  claims into the credential, so a PID issued there silently drops the rest. **The happy path has not run against a real foundry from this repo.**
 
 ## Wallet login
 

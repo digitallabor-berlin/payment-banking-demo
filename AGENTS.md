@@ -63,8 +63,17 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1424 tests** (986 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
-measured 2026-12-02.
+**1463 tests** (1025 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
+measured 2026-12-15.
+
+That was **1424** before the identity-credentials work (PID, Bank-ID), and the
+1424 was re-measured at HEAD before starting and was exact. It added **39**, all
+in `apps/bank`: 3 in `db/` (+1 `seed.test.ts`, +2 `schema.test.ts`, one of
+which applies migrations 0000–0009 to a raw database and then 0010), +2 in
+`lib/credential-types.test.ts`, and 34 in the new
+`lib/identity-issuance.test.ts`. 3+2+34 = 39 = 986 → 1025. The two new routes
+are covered only through the lib functions they call (`parsePidSource`,
+`identityIssuanceHttp`); no route file has a test, as everywhere in this app.
 
 That was **1334** before the ARD Videothek move, and for the fourth time
 running every one of the four figures this file asserted was correct (986, 295,

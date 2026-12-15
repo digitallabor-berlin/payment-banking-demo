@@ -14,6 +14,8 @@ import {
 } from "./credential-types.js";
 import {
   bankIdClaims,
+  identityIssuanceHttp,
+  parsePidSource,
   pidClaims,
   startIdentityIssuance,
 } from "./identity-issuance.js";
@@ -281,3 +283,69 @@ describe.each<IdentityCredentialTypeId>([
     });
   },
 );
+
+describe("parsePidSource", () => {
+  function post(body?: string): Request {
+    return new Request("http://bank.test/api/credentials/pid", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+  }
+
+  it("accepts the simulated eID scan", async () => {
+    expect(await parsePidSource(post(JSON.stringify({ source: "eid" })))).toBe(
+      "eid",
+    );
+  });
+
+  it.each([
+    ["the reserved in-person source", JSON.stringify({ source: "in_person" })],
+    ["a number", JSON.stringify({ source: 1 })],
+    ["a missing source", JSON.stringify({})],
+    ["a JSON array", JSON.stringify(["eid"])],
+    ["JSON null", "null"],
+    ["a body that is not JSON", "not json"],
+  ])("refuses %s", async (_name, body) => {
+    expect(await parsePidSource(post(body))).toBe("unsupported");
+  });
+
+  it("refuses an empty body", async () => {
+    expect(await parsePidSource(post())).toBe("unsupported");
+  });
+});
+
+describe("identityIssuanceHttp", () => {
+  it("answers 200 with the offer and the claims", () => {
+    const claims = { given_name: "Anna" };
+    expect(
+      identityIssuanceHttp({
+        ok: true,
+        sessionId: "cred_1",
+        offerUri: "openid-credential-offer://?x",
+        dcApiOffer: { a: 1 },
+        claims,
+      }),
+    ).toEqual({
+      status: 200,
+      body: {
+        sessionId: "cred_1",
+        offerUri: "openid-credential-offer://?x",
+        dcApiOffer: { a: 1 },
+        claims,
+      },
+    });
+  });
+
+  it("answers 409 when the customer has no identity data", () => {
+    expect(
+      identityIssuanceHttp({ ok: false, reason: "identity_data_missing" }),
+    ).toEqual({ status: 409, body: { error: "identity_data_missing" } });
+  });
+
+  it("answers 502 when foundry could not make the offer", () => {
+    expect(
+      identityIssuanceHttp({ ok: false, reason: "foundry_unavailable" }),
+    ).toEqual({ status: 502, body: { error: "foundry_unavailable" } });
+  });
+});
