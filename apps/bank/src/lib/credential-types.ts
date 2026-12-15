@@ -123,6 +123,28 @@ export const AGE_CREDENTIAL_TYPE_IDS = [
 export type AgeCredentialTypeId = (typeof AGE_CREDENTIAL_TYPE_IDS)[number];
 
 /**
+ * The person identification data credential, issued after the s-you app's
+ * simulated eID scan. foundry resolves it to the real EUDI PID vct
+ * `urn:eudi:pid:1`, by decision, so every value behind it is invented.
+ */
+export const PID_CREDENTIAL_TYPE_ID = "pid" satisfies CredentialTypeId;
+
+/**
+ * The identity data the bank holds about its customer, with the address the
+ * PID does not carry. foundry resolves it to
+ * `https://creds.digitallabor.dev/vct/bank-id`.
+ */
+export const BANK_ID_CREDENTIAL_TYPE_ID = "bank-id" satisfies CredentialTypeId;
+
+/**
+ * The two identity credentials. Disjoint from the payment, age and
+ * authenticator types: neither moves money, attests an age alone, or logs in.
+ */
+export type IdentityCredentialTypeId =
+ | typeof PID_CREDENTIAL_TYPE_ID
+ | typeof BANK_ID_CREDENTIAL_TYPE_ID;
+
+/**
  * The formats of the ONE girocard, in the order the card tile presents them:
  * the Google Wallet badge's DPC, then the EUDI button's `sparkassencard`.
  *

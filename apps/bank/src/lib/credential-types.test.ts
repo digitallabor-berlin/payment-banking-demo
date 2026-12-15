@@ -3,9 +3,11 @@ import {
   AGE_CREDENTIAL_TYPE_IDS,
   AV_CREDENTIAL_TYPE_ID,
   AV_GOOGLE_CREDENTIAL_TYPE_ID,
+  BANK_ID_CREDENTIAL_TYPE_ID,
   CARD_FORMAT_TYPE_IDS,
   DPC_CREDENTIAL_TYPE_ID,
   PAYMENT_CREDENTIAL_TYPE_IDS,
+  PID_CREDENTIAL_TYPE_ID,
   SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID,
   SPARKASSEN_AUTH_NAMED_QUERY,
   SPARKASSEN_AUTH_QUERY_ID,
@@ -275,5 +277,20 @@ describe("sparkassen_auth query identifiers", () => {
     // mis-key the other.
     expect(SPARKASSEN_AUTH_NAMED_QUERY).not.toBe(SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID + "!");
     expect(typeof SPARKASSEN_AUTH_QUERY_ID).toBe("string");
+  });
+});
+
+describe("identity credential type ids", () => {
+  it("spells the PID and the Bank-ID as foundry's admin API names them", () => {
+    expect(PID_CREDENTIAL_TYPE_ID).toBe("pid");
+    expect(BANK_ID_CREDENTIAL_TYPE_ID).toBe("bank-id");
+  });
+
+  it("is neither a payment, an age nor an authenticator type", () => {
+    for (const typeId of [PID_CREDENTIAL_TYPE_ID, BANK_ID_CREDENTIAL_TYPE_ID]) {
+      expect(isPaymentCredentialType(typeId)).toBe(false);
+      expect(isAgeCredentialType(typeId)).toBe(false);
+      expect(isAuthenticatorCredentialType(typeId)).toBe(false);
+    }
   });
 });

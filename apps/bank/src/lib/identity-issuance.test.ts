@@ -1,0 +1,283 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FoundryClient } from "@demo/foundry-client";
+import { createDb, type Db } from "../db/index.js";
+import { credentials, users, type User } from "../db/schema.js";
+import { seed } from "../db/seed.js";
+import {
+  BANK_ID_CREDENTIAL_TYPE_ID,
+  PID_CREDENTIAL_TYPE_ID,
+  type IdentityCredentialTypeId,
+} from "./credential-types.js";
+import {
+  bankIdClaims,
+  pidClaims,
+  startIdentityIssuance,
+} from "./identity-issuance.js";
+
+let dir: string;
+let db: Db;
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "bank-identity-"));
+  db = createDb(path.join(dir, "test.db"));
+  seed(db);
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** One recorded admin-API call, so a test can assert on the exact payload. */
+interface Capture {
+  url: string;
+  body: Record<string, unknown>;
+}
+
+function stubClient(
+  captures: Capture[],
+  reply: { status: number; body: unknown },
+): FoundryClient {
+  const fetchImpl = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    captures.push({
+      url: String(input),
+      body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+    });
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+
+  return new FoundryClient({
+    adminUrl: "http://f:9000",
+    adminKey: "k",
+    fetchImpl,
+  });
+}
+
+function offerOkFor(typeId: string) {
+  return {
+    status: 200,
+    body: {
+      transaction_id: "tx_identity_1",
+      credential_offer_uri: "openid-credential-offer://?identity=1",
+      dc_api_offer: {
+        credential_issuer: "https://foundry.example",
+        credential_configuration_ids: [typeId],
+      },
+    },
+  };
+}
+
+function userRow(id: string): User {
+  const row = db.select().from(users).where(eq(users.id, id)).get();
+  if (!row) throw new Error(`no fixture user ${id}`);
+  return row;
+}
+
+function rowsFor(userId: string) {
+  return db
+    .select()
+    .from(credentials)
+    .where(eq(credentials.userId, userId))
+    .all();
+}
+
+describe("pidClaims", () => {
+  it("builds the spec's PID claims for Anna", () => {
+    expect(pidClaims(userRow("user_anna"))).toEqual({
+      given_name: "Anna",
+      family_name: "Schmidt",
+      birthdate: "1988-04-12",
+      place_of_birth: { locality: "Hamburg" },
+      nationalities: ["DE"],
+    });
+  });
+
+  it("returns null when the place of birth is missing", () => {
+    expect(
+      pidClaims({ ...userRow("user_anna"), placeOfBirth: null }),
+    ).toBeNull();
+  });
+
+  it("ignores the address, which a PID does not carry", () => {
+    const anna = userRow("user_anna");
+    expect(
+      pidClaims({ ...anna, streetAddress: null, postalCode: null }),
+    ).toEqual(pidClaims(anna));
+  });
+});
+
+describe("bankIdClaims", () => {
+  it("builds the spec's Bank-ID claims for Ben", () => {
+    expect(bankIdClaims(userRow("user_ben"))).toEqual({
+      given_name: "Ben",
+      family_name: "Müller",
+      birthdate: "1979-11-03",
+      address: {
+        street_address: "Ahornstraße 21",
+        postal_code: "80331",
+        locality: "München",
+        country: "DE",
+      },
+      nationalities: ["DE"],
+    });
+  });
+
+  it.each([
+    "streetAddress",
+    "postalCode",
+    "locality",
+    "country",
+  ] as const)("returns null when the address field %s is missing", (field) => {
+    expect(bankIdClaims({ ...userRow("user_ben"), [field]: null })).toBeNull();
+  });
+
+  it("ignores the place of birth, which a Bank-ID does not carry", () => {
+    const ben = userRow("user_ben");
+    expect(bankIdClaims({ ...ben, placeOfBirth: null })).toEqual(
+      bankIdClaims(ben),
+    );
+  });
+});
+
+describe.each<IdentityCredentialTypeId>([
+  PID_CREDENTIAL_TYPE_ID,
+  BANK_ID_CREDENTIAL_TYPE_ID,
+])(
+  "startIdentityIssuance (%s)",
+  (typeId) => {
+    const offerOk = offerOkFor(typeId);
+
+    it("returns the offer, its DC API rendering and exactly the claims sent", async () => {
+      const captures: Capture[] = [];
+      const result = await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_anna",
+        typeId,
+      );
+      expect(result).toEqual({
+        ok: true,
+        sessionId: expect.any(String),
+        offerUri: "openid-credential-offer://?identity=1",
+        dcApiOffer: offerOk.body.dc_api_offer,
+        claims: expect.any(Object),
+      });
+      expect(result.ok && result.claims).toEqual(captures[0]?.body.claims);
+    });
+
+    it("asks foundry for the credential_type_id it was given", async () => {
+      const captures: Capture[] = [];
+      await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_anna",
+        typeId,
+      );
+      expect(captures).toHaveLength(1);
+      expect(captures[0]?.body.credential_type_id).toBe(typeId);
+    });
+
+    it("sends no display metadata at all", async () => {
+      const captures: Capture[] = [];
+      await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_anna",
+        typeId,
+      );
+      expect(captures[0]?.body).not.toHaveProperty("offer_display");
+      expect(captures[0]?.body).not.toHaveProperty(
+        "credential_response_display",
+      );
+    });
+
+    it("writes an offered row with no card, no join key, and this type", async () => {
+      const result = await startIdentityIssuance(
+        db,
+        stubClient([], offerOk),
+        "user_anna",
+        typeId,
+        1234,
+      );
+      if (!result.ok) throw new Error("expected ok");
+      const row = db
+        .select()
+        .from(credentials)
+        .where(eq(credentials.id, result.sessionId))
+        .get();
+      expect(row).toMatchObject({
+        userId: "user_anna",
+        cardId: null,
+        credentialId: null,
+        credentialTypeId: typeId,
+        foundryTxId: "tx_identity_1",
+        state: "offered",
+        createdAt: 1234,
+      });
+    });
+
+    it("marks the row failed when foundry refuses", async () => {
+      const result = await startIdentityIssuance(
+        db,
+        stubClient([], { status: 500, body: { error: "boom" } }),
+        "user_anna",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "foundry_unavailable" });
+      const rows = rowsFor("user_anna");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.state).toBe("failed");
+      expect(rows[0]?.credentialTypeId).toBe(typeId);
+    });
+
+    it("refuses a customer without identity data before writing or calling anything", async () => {
+      db.insert(users)
+        .values({
+          id: "user_x",
+          username: "x",
+          passwordHash: "h",
+          displayName: "X",
+        })
+        .run();
+      const captures: Capture[] = [];
+      const result = await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_x",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "identity_data_missing" });
+      expect(captures).toHaveLength(0);
+      expect(rowsFor("user_x")).toHaveLength(0);
+    });
+
+    it("sends Ben's umlauts and ß to foundry as they are", async () => {
+      const captures: Capture[] = [];
+      await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_ben",
+        typeId,
+      );
+      const claims = captures[0]?.body.claims as Record<string, unknown>;
+      expect(claims.family_name).toBe("Müller");
+      if (typeId === BANK_ID_CREDENTIAL_TYPE_ID) {
+        expect(claims.address).toMatchObject({
+          street_address: "Ahornstraße 21",
+          locality: "München",
+        });
+      } else {
+        expect(claims.place_of_birth).toEqual({ locality: "München" });
+      }
+    });
+  },
+);

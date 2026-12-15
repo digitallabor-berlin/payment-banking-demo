@@ -147,6 +147,8 @@ export const credentials = sqliteTable("credentials", {
    "sparkassen_auth",
    "av",
    "av-sparkasse",
+   "pid",
+   "bank-id",
   ],
  })
   .notNull()
