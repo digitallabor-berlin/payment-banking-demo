@@ -131,6 +131,14 @@ will accept the test PID, which is accepted.
   selectively disclosable. Its type metadata goes into `vct-manifest.yaml`
   like `sparkassencard`.
 - `validity_seconds: 31536000` like the other bank types.
+- **Deviation, found during implementation:** foundry discloses claims by
+  their top-level key only (its gap GAP-VCI-13). `address` is therefore ONE
+  disclosure: a holder who shares the city also shares the street, postal code
+  and country. `place_of_birth` is affected the same way, but holds only
+  `locality`, so nothing is lost there. Per-field disclosure of `address.*`
+  needs nested-claim support in foundry; until then the claims keep the
+  standard `address` object rather than being flattened to top-level keys,
+  which would break the shape verifiers expect.
 
 ## Done
 
