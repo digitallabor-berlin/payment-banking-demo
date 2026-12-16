@@ -63,16 +63,20 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1481 tests** (1043 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
+**1483 tests** (1045 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
 measured 2026-12-16.
 
 That was **1424** before the identity-credentials work (PID, Bank-ID), and the
-1424 was re-measured at HEAD before starting and was exact. It added **57**, all
+1424 was re-measured at HEAD before starting and was exact. It added **59**, all
 in `apps/bank`: 3 in `db/` (+1 `seed.test.ts`, +2 `schema.test.ts`, one of
 which applies migrations 0000–0009 to a raw database and then 0010), +2 in
-`lib/credential-types.test.ts`, and 52 in the new
-`lib/identity-issuance.test.ts`. 3+2+52 = 57 = 986 → 1043. The last 2
-pin that a session whose `users` row is gone is refused before any write;
+`lib/credential-types.test.ts`, and 54 in the new
+`lib/identity-issuance.test.ts`. 3+2+54 = 59 = 986 → 1045. The last 2
+make a 2xx reply without `credential_offer_uri` a `failed` row and a 502
+rather than a 200 with no link, red before the fix; `FoundryClient` throws
+only on a non-2xx or non-JSON body. The card, age and authenticator
+issuance functions still pass the link through unchecked. The 2 before
+them pin that a session whose `users` row is gone is refused before any write;
 without that guard the `credentials` insert fails its foreign key and the
 route answers 500. Removing the guard turned both red with exactly that
 error. The 6 before them make a blank or whitespace-only value count as

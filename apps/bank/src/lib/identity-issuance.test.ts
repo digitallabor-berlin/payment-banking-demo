@@ -260,6 +260,19 @@ describe.each<IdentityCredentialTypeId>([
       expect(rows[0]?.credentialTypeId).toBe(typeId);
     });
 
+    it("marks the row failed when foundry answers 2xx without an offer link", async () => {
+      const result = await startIdentityIssuance(
+        db,
+        stubClient([], { status: 200, body: { transaction_id: "tx_identity_1" } }),
+        "user_anna",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "foundry_unavailable" });
+      const rows = rowsFor("user_anna");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.state).toBe("failed");
+    });
+
     it("refuses a customer without identity data before writing or calling anything", async () => {
       db.insert(users)
         .values({

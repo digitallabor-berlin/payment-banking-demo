@@ -581,7 +581,7 @@ with a **pre-authorized code**. Spec:
 | 400 | `{"error":"unsupported_source"}` | PID only: `source` missing, not `"eid"`, or the body is not a JSON object |
 | 401 | `{"error":"unauthenticated"}` | no session (`withSession`) |
 | 409 | `{"error":"identity_data_missing"}` | a column the type needs is NULL, empty or whitespace-only; **no** `credentials` row is written |
-| 502 | `{"error":"foundry_unavailable"}` | foundry refused or was unreachable; the row is `failed` |
+| 502 | `{"error":"foundry_unavailable"}` | foundry refused, was unreachable, or answered 2xx without `credential_offer_uri`; the row is `failed` |
 
 - **`lib/identity-issuance.ts` holds every decision**: `pidClaims` /
   `bankIdClaims` build the claims, `parsePidSource` reads the PID body and

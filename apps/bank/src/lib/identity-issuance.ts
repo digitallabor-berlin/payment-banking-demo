@@ -133,7 +133,8 @@ export function bankIdClaims(user: User): Record<string, unknown> | null {
  *   through `GET /api/credentials/{id}/status`), the offer URI, the DC API
  *   rendering of the same offer and the claims sent; otherwise
  *   `identity_data_missing` (no row written, foundry not called) or
- *   `foundry_unavailable` (row marked `failed`).
+ *   `foundry_unavailable` (row marked `failed`), which includes a 2xx reply
+ *   carrying no `credential_offer_uri`.
  */
 export async function startIdentityIssuance(
   db: Db,
@@ -173,6 +174,11 @@ export async function startIdentityIssuance(
       credential_type_id: credentialTypeId,
       claims,
     });
+    // FoundryClient rejects only a non-2xx or non-JSON reply; the response
+    // type is an unchecked cast, so a 2xx can still lack the link.
+    if (typeof offer.credential_offer_uri !== "string") {
+      throw new Error("foundry answered without credential_offer_uri");
+    }
 
     db.update(credentials)
       .set({ foundryTxId: offer.transaction_id })
