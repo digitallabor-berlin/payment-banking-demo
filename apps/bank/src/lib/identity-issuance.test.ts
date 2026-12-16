@@ -116,6 +116,10 @@ describe("pidClaims", () => {
     expect(pidClaims({ ...userRow("user_anna"), [field]: null })).toBeNull();
   });
 
+  it.each(["", "   "])("treats a blank value (%j) as missing", (blank) => {
+    expect(pidClaims({ ...userRow("user_anna"), givenName: blank })).toBeNull();
+  });
+
   it("ignores the address, which a PID does not carry", () => {
     const anna = userRow("user_anna");
     expect(
@@ -151,6 +155,10 @@ describe("bankIdClaims", () => {
     "nationality",
   ] as const)("returns null when %s is missing", (field) => {
     expect(bankIdClaims({ ...userRow("user_ben"), [field]: null })).toBeNull();
+  });
+
+  it.each(["", "   "])("treats a blank value (%j) as missing", (blank) => {
+    expect(bankIdClaims({ ...userRow("user_ben"), locality: blank })).toBeNull();
   });
 
   it("ignores the place of birth, which a Bank-ID does not carry", () => {
@@ -276,6 +284,23 @@ describe.each<IdentityCredentialTypeId>([
     it("refuses a customer missing only a shared field, before writing or calling anything", async () => {
       db.update(users)
         .set({ givenName: null })
+        .where(eq(users.id, "user_anna"))
+        .run();
+      const captures: Capture[] = [];
+      const result = await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_anna",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "identity_data_missing" });
+      expect(captures).toHaveLength(0);
+      expect(rowsFor("user_anna")).toHaveLength(0);
+    });
+
+    it("refuses a customer whose shared field is blank, before writing or calling anything", async () => {
+      db.update(users)
+        .set({ familyName: " " })
         .where(eq(users.id, "user_anna"))
         .run();
       const captures: Capture[] = [];

@@ -19,24 +19,33 @@ export type StartIdentityIssuanceResult =
   | { ok: false; reason: "identity_data_missing" | "foundry_unavailable" };
 
 /**
+ * Whether an identity column holds a usable value: not NULL, and not empty or
+ * whitespace-only. foundry accepts any claim whose key is present, so this is
+ * the only check standing between a blank column and an issued credential.
+ */
+function isFilled(value: string | null): value is string {
+  return value !== null && value.trim() !== "";
+}
+
+/**
  * The PID claims for a customer, in the shape foundry's `pid` type declares:
  * `given_name`, `family_name`, `birthdate`, `place_of_birth.locality` and
  * `nationalities` (an array built from the one stored nationality).
  *
  * @param user A `users` row. Only the columns listed above are read; the
  *   address may be missing.
- * @returns The claims object, or `null` when any column the PID needs is NULL.
- *   Values are passed through verbatim, so non-ASCII characters reach foundry
- *   as UTF-8 rather than transliterated.
+ * @returns The claims object, or `null` when any column the PID needs is NULL,
+ *   empty or whitespace-only. Values are passed through verbatim (not trimmed),
+ *   so non-ASCII characters reach foundry as UTF-8 rather than transliterated.
  */
 export function pidClaims(user: User): Record<string, unknown> | null {
   const { givenName, familyName, birthdate, placeOfBirth, nationality } = user;
   if (
-    givenName === null ||
-    familyName === null ||
-    birthdate === null ||
-    placeOfBirth === null ||
-    nationality === null
+    !isFilled(givenName) ||
+    !isFilled(familyName) ||
+    !isFilled(birthdate) ||
+    !isFilled(placeOfBirth) ||
+    !isFilled(nationality)
   ) {
     return null;
   }
@@ -58,7 +67,7 @@ export function pidClaims(user: User): Record<string, unknown> | null {
  * @param user A `users` row. Only the columns listed above are read; the place
  *   of birth may be missing.
  * @returns The claims object, or `null` when any column the Bank-ID needs is
- *   NULL. Values are passed through verbatim.
+ *   NULL, empty or whitespace-only. Values are passed through verbatim.
  */
 export function bankIdClaims(user: User): Record<string, unknown> | null {
   const {
@@ -72,14 +81,14 @@ export function bankIdClaims(user: User): Record<string, unknown> | null {
     nationality,
   } = user;
   if (
-    givenName === null ||
-    familyName === null ||
-    birthdate === null ||
-    streetAddress === null ||
-    postalCode === null ||
-    locality === null ||
-    country === null ||
-    nationality === null
+    !isFilled(givenName) ||
+    !isFilled(familyName) ||
+    !isFilled(birthdate) ||
+    !isFilled(streetAddress) ||
+    !isFilled(postalCode) ||
+    !isFilled(locality) ||
+    !isFilled(country) ||
+    !isFilled(nationality)
   ) {
     return null;
   }
