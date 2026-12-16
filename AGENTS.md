@@ -1389,7 +1389,7 @@ them without reading the linked reasoning first.
 - **A `credentials` row needs neither a card nor a `credential_id`.**
   `credentialTypeId`
   (`com.emvco.dpc.card | sparkassencard | wero | sparkassen_auth | av |
-  av-sparkasse`)
+  av-sparkasse | pid | bank-id`)
   is the discriminator and defaults to the DPC type, so an insert that forgets
   it silently becomes a payment credential. `processPayment` refuses anything
   that is not a *payment* row with a card — three independent ways, one of which
@@ -2769,6 +2769,37 @@ verifying it**. The expected local outcome is the failed sheet, because Silver
 Bullet's signed request names the origins it may be used from and
 `localhost:3002` is almost certainly not among them. That is recorded, not worked
 around.
+
+**Identity credentials (PID, Bank-ID), as of 2026-12-15: no offer has ever
+succeeded.** No foundry reachable from here declares either type. The deployed
+one will only once `dl-infra-k8s`'s `feature/identity-credentials` branch is
+rolled out, and that branch is not pushed. The local
+`../foundry/local-dev/config.yaml` declares a different `pid` (vct
+`https://localhost:8443/vct/pid`, `given_name` and `birthdate` only) and no
+`bank-id`.
+
+What *was* verified, over real HTTP against `next dev` with a fresh seeded
+database and `FOUNDRY_ADMIN_URL` pointing at a closed port:
+
+- both routes answer 401 without a session;
+- `POST /api/credentials/pid` answers 400 `unsupported_source` for
+  `in_person`, `1`, `{}`, a body that is not JSON, and an empty body;
+- anna gets 502 `foundry_unavailable` on both, each leaving one `failed` row
+  with no card and no join key;
+- a customer with no identity data gets 409 `identity_data_missing` on both,
+  with no row written.
+
+**Not verified:**
+
+- a 200 carrying a real `openid-credential-offer://` link;
+- foundry accepting the claim shapes the bank sends, including nested `address`
+  and `place_of_birth`;
+- the refusal of a 2xx reply without an offer link, which only the suite
+  exercises;
+- any wallet redeeming either offer, or how it renders the credential.
+
+Ask the operator to roll out the `dl-infra-k8s` branch and issue one of each
+before calling either credential working.
 
 ## foundry
 
