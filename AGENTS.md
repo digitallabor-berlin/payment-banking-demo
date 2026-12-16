@@ -63,17 +63,20 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs none |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1479 tests** (1041 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
-measured 2026-12-15.
+**1481 tests** (1043 bank + 295 merchant + 90 ardav + 16 foundry-client + 37 ui),
+measured 2026-12-16.
 
 That was **1424** before the identity-credentials work (PID, Bank-ID), and the
-1424 was re-measured at HEAD before starting and was exact. It added **55**, all
+1424 was re-measured at HEAD before starting and was exact. It added **57**, all
 in `apps/bank`: 3 in `db/` (+1 `seed.test.ts`, +2 `schema.test.ts`, one of
 which applies migrations 0000–0009 to a raw database and then 0010), +2 in
-`lib/credential-types.test.ts`, and 50 in the new
-`lib/identity-issuance.test.ts`. 3+2+50 = 55 = 986 → 1041. The last 6
-make a blank or whitespace-only value count as missing, red before the fix.
-The 10 before them came from the final review: a NULL test for every
+`lib/credential-types.test.ts`, and 52 in the new
+`lib/identity-issuance.test.ts`. 3+2+52 = 57 = 986 → 1043. The last 2
+pin that a session whose `users` row is gone is refused before any write;
+without that guard the `credentials` insert fails its foreign key and the
+route answers 500. Removing the guard turned both red with exactly that
+error. The 6 before them make a blank or whitespace-only value count as
+missing, red before the fix. The 10 before those came from the final review: a NULL test for every
 identity field rather than one or four, because foundry accepts a required key holding null and the
 builders' guard is the only check. They were proven by mutation, not by a red
 first run (the guard already existed): deleting `givenName === null` turned

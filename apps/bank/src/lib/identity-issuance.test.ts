@@ -281,6 +281,19 @@ describe.each<IdentityCredentialTypeId>([
       expect(rowsFor("user_x")).toHaveLength(0);
     });
 
+    it("refuses a session whose user row is gone, before writing or calling anything", async () => {
+      const captures: Capture[] = [];
+      const result = await startIdentityIssuance(
+        db,
+        stubClient(captures, offerOk),
+        "user_gone",
+        typeId,
+      );
+      expect(result).toEqual({ ok: false, reason: "identity_data_missing" });
+      expect(captures).toHaveLength(0);
+      expect(db.select().from(credentials).all()).toHaveLength(0);
+    });
+
     it("refuses a customer missing only a shared field, before writing or calling anything", async () => {
       db.update(users)
         .set({ givenName: null })
