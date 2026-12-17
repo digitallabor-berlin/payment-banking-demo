@@ -4,6 +4,7 @@ import { AccountPanel } from "@/components/AccountPanel.js";
 import { AgeCredentialTile } from "@/components/AgeCredentialTile.js";
 import { AppHeader } from "@/components/AppHeader.js";
 import { CardTile } from "@/components/CardTile.js";
+import { CreditworthinessTile } from "@/components/CreditworthinessTile.js";
 import { ProfilePanel } from "@/components/ProfilePanel.js";
 import { SparkassenAuthTile } from "@/components/SparkassenAuthTile.js";
 import { TransactionLedger } from "@/components/TransactionLedger.js";
@@ -14,6 +15,7 @@ import { getLocale } from "@/lib/i18n/server.js";
 import {
   getAgeCredentialState,
   getAuthenticatorCredentialState,
+  getCreditworthinessCredentialState,
   getProfile,
   getWeroCredentialState,
   listAccounts,
@@ -54,6 +56,10 @@ export default async function DashboardPage({
   const recent = listTransactions(db, session.userId, 5, 0);
   const ageCredential = getAgeCredentialState(db, session.userId);
   const authenticator = getAuthenticatorCredentialState(db, session.userId);
+  const creditworthiness = getCreditworthinessCredentialState(
+    db,
+    session.userId,
+  );
   const wero = getWeroCredentialState(db, session.userId);
   const profile = getProfile(db, session.userId);
   // Wero is payable, and `processPayment` resolves an account through a card, so
@@ -133,6 +139,11 @@ export default async function DashboardPage({
                 tile is unconditional. */}
             <SparkassenAuthTile
               credentialState={authenticator.state}
+              holder={session.displayName}
+              locale={locale}
+            />
+            <CreditworthinessTile
+              credentialState={creditworthiness.state}
               holder={session.displayName}
               locale={locale}
             />

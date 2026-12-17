@@ -11,6 +11,7 @@ import {
 import {
  AGE_CREDENTIAL_TYPE_IDS,
  CARD_FORMAT_TYPE_IDS,
+ CREDITWORTHINESS_CREDENTIAL_TYPE_ID,
  SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID,
  WERO_CREDENTIAL_TYPE_ID,
  type AgeCredentialTypeId,
@@ -84,6 +85,18 @@ export interface WeroCredentialDto {
  * credentials, and merging them would invite a single query serving both.
  */
 export interface AuthenticatorCredentialDto {
+ state: CardCredentialState;
+ credentialRowId: string | null;
+}
+
+/**
+ * The user's creditworthiness proof, if any.
+ *
+ * Structurally identical to `AuthenticatorCredentialDto` (one format, one
+ * button) and separate for the same reason: they describe different
+ * credentials. The tile shows no claim values, so the DTO carries none.
+ */
+export interface CreditworthinessCredentialDto {
  state: CardCredentialState;
  credentialRowId: string | null;
 }
@@ -369,6 +382,35 @@ export function getAuthenticatorCredentialState(
    and(
     eq(credentials.userId, userId),
     eq(credentials.credentialTypeId, SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID),
+    inArray(credentials.state, ["offered", "active"]),
+   ),
+  )
+  .orderBy(desc(credentials.createdAt))
+  .all();
+
+ const { state, rowId } = stateOf(live);
+ return { state, credentialRowId: rowId };
+}
+
+/**
+ * The user's creditworthiness proof, if any.
+ *
+ * Scoped by user and type; the credential has no card, so there is nothing
+ * else to scope by. Same rule as every other tile through the same helpers: a
+ * live credential outranks an open offer, the newest wins within a state, and
+ * a failed attempt is not a credential.
+ */
+export function getCreditworthinessCredentialState(
+ db: Db,
+ userId: string,
+): CreditworthinessCredentialDto {
+ const live = db
+  .select()
+  .from(credentials)
+  .where(
+   and(
+    eq(credentials.userId, userId),
+    eq(credentials.credentialTypeId, CREDITWORTHINESS_CREDENTIAL_TYPE_ID),
     inArray(credentials.state, ["offered", "active"]),
    ),
   )

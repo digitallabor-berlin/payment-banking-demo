@@ -9,12 +9,14 @@ import {
   AGE_CREDENTIAL_TYPE_IDS,
   AV_CREDENTIAL_TYPE_ID,
   AV_GOOGLE_CREDENTIAL_TYPE_ID,
+  CREDITWORTHINESS_CREDENTIAL_TYPE_ID,
   SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID,
   type AgeCredentialTypeId,
 } from "./credential-types.js";
 import {
   getAgeCredentialState,
   getAuthenticatorCredentialState,
+  getCreditworthinessCredentialState,
   getProfile,
   getTransactionProof,
   getWeroCredentialState,
@@ -1005,5 +1007,95 @@ describe("getTransactionProof", () => {
       .run();
 
     expect(getTransactionProof(db, "user_anna", target.id)).toBeNull();
+  });
+});
+
+describe("getCreditworthinessCredentialState", () => {
+  /** One card-less creditworthiness credential for the given user. */
+  function insertCw(
+    id: string,
+    state: "offered" | "active" | "failed",
+    createdAt: number,
+    userId = "user_anna",
+  ) {
+    db.insert(credentials)
+      .values({
+        id,
+        userId,
+        cardId: null,
+        credentialTypeId: CREDITWORTHINESS_CREDENTIAL_TYPE_ID,
+        credentialId: null,
+        state,
+        issuedAt: state === "active" ? createdAt : null,
+        createdAt,
+      })
+      .run();
+  }
+
+  it("reports 'none' when the user has no creditworthiness credential", () => {
+    expect(getCreditworthinessCredentialState(db, "user_anna")).toEqual({
+      state: "none",
+      credentialRowId: null,
+    });
+  });
+
+  it("does not count a failed attempt as a credential", () => {
+    insertCw("cred_cw_failed", "failed", 10);
+    expect(getCreditworthinessCredentialState(db, "user_anna")).toEqual({
+      state: "none",
+      credentialRowId: null,
+    });
+  });
+
+  it("lets an active row outrank a newer open offer", () => {
+    insertCw("cred_cw_active", "active", 10);
+    insertCw("cred_cw_offer", "offered", 20);
+    expect(getCreditworthinessCredentialState(db, "user_anna")).toEqual({
+      state: "active",
+      credentialRowId: "cred_cw_active",
+    });
+  });
+
+  it("reports the active row's id when an older offer sits beneath it", () => {
+    insertCw("cred_cw_offer", "offered", 10);
+    insertCw("cred_cw_active", "active", 20);
+    expect(getCreditworthinessCredentialState(db, "user_anna")).toEqual({
+      state: "active",
+      credentialRowId: "cred_cw_active",
+    });
+  });
+
+  it("prefers the newer of two open offers", () => {
+    insertCw("cred_cw_old", "offered", 10);
+    insertCw("cred_cw_new", "offered", 20);
+    expect(getCreditworthinessCredentialState(db, "user_anna")).toEqual({
+      state: "offered",
+      credentialRowId: "cred_cw_new",
+    });
+  });
+
+  it("never reports another user's creditworthiness credential", () => {
+    insertCw("cred_cw_ben", "active", 10, "user_ben");
+    expect(getCreditworthinessCredentialState(db, "user_anna").state).toBe(
+      "none",
+    );
+  });
+
+  it("ignores an active Sparkassen Authenticator, which shares its card-less shape", () => {
+    db.insert(credentials)
+      .values({
+        id: "cred_auth",
+        userId: "user_anna",
+        cardId: null,
+        credentialTypeId: SPARKASSEN_AUTH_CREDENTIAL_TYPE_ID,
+        credentialId: null,
+        state: "active",
+        issuedAt: 1,
+        createdAt: 50,
+      })
+      .run();
+    expect(getCreditworthinessCredentialState(db, "user_anna").state).toBe(
+      "none",
+    );
   });
 });

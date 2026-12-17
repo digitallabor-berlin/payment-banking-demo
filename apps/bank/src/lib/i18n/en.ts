@@ -51,6 +51,9 @@ export const en: Messages = {
     recentTransactions: "Recent transactions",
     showAll: "Show all",
   },
+  credentialTiles: {
+    creditworthiness: "Proof of creditworthiness",
+  },
   profile: {
     username: "Username",
     mobileNumber: "Mobile number",

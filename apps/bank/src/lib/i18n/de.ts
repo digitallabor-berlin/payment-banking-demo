@@ -55,6 +55,9 @@ export const de: Messages = {
     recentTransactions: "Letzte Umsätze",
     showAll: "Alle anzeigen",
   },
+  credentialTiles: {
+    creditworthiness: "Bonitätsnachweis",
+  },
   profile: {
     username: "Benutzername",
     mobileNumber: "Mobilnummer",

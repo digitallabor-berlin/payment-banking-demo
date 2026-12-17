@@ -67,9 +67,13 @@ Run from the repo root. `pnpm`, never `npm`.
 | `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs `FOUNDRY_ADMIN_KEY` (any placeholder) |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1559 tests** (986 bank + 295 merchant + 225 ardav + 16 foundry-client + 37 ui),
-ardav, foundry-client and ui measured 2026-12-03; bank and merchant carried
-from 2026-12-02, not re-measured (see the next paragraph).
+**1642 tests** (1069 bank + 295 merchant + 225 ardav + 16 foundry-client + 37 ui),
+all five measured on 2026-12-17 with `pnpm check` in the container's scratch
+copy (a tar copy of the repo, installed with `--ignore-scripts`), after the
+creditworthiness proof's bank tasks. The bank measured 1069 against the 986
+carried before; the 83 difference is not reconciled per task here (the carried
+figure was never re-measured, and the creditworthiness tasks added only part of
+it). The other four projects match their earlier figures.
 
 That was **1552** before the final review's fix round, which added **7**, all in
 `apps/ardav` and measured in the scratch copy: +2 in `lib/age-check-store.test.ts`

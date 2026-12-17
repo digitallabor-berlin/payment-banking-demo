@@ -13,7 +13,13 @@ import { stateCopy, type CardFaceState } from "./card-state.js";
 import { MESSAGES } from "./i18n/messages.js";
 
 const STATES: CardFaceState[] = ["none", "offered", "active"];
-const KINDS: CredentialKind[] = ["card", "age", "wero", "authenticator"];
+const KINDS: CredentialKind[] = [
+  "card",
+  "age",
+  "wero",
+  "authenticator",
+  "creditworthiness",
+];
 const FLAVOURS: IssuanceFlavour[] = [
   "card-eudi",
   "card-google",
@@ -21,6 +27,7 @@ const FLAVOURS: IssuanceFlavour[] = [
   "age-google",
   "wero-eudi",
   "authenticator-eudi",
+  "creditworthiness-eudi",
 ];
 
 describe("FACE_COPY", () => {
@@ -522,6 +529,33 @@ describe("the wallet button's own label", () => {
     for (const locale of ["de", "en"] as const) {
       expect(MESSAGES[locale].login.walletFooter).toMatch(/EUDI/);
       expect(MESSAGES[locale].meta.description).toMatch(/EUDI/);
+    }
+  });
+});
+
+describe("creditworthiness copy", () => {
+  it("names the Bonitätsnachweis in the German face explanation", () => {
+    expect(faceCopy("de", "creditworthiness", "none").explain).toMatch(
+      /Bonitätsnachweis/,
+    );
+  });
+
+  it("titles the dialog in both languages", () => {
+    expect(dialogCopy("de", "creditworthiness-eudi").title).toBe(
+      "Bonitätsnachweis zum Wallet hinzufügen",
+    );
+    expect(dialogCopy("en", "creditworthiness-eudi").title).toBe(
+      "Add proof of creditworthiness to wallet",
+    );
+  });
+
+  it("gives the credential its own explanation, distinct from the authenticator's", () => {
+    for (const state of ["none", "active"] as const) {
+      for (const locale of ["de", "en"] as const) {
+        expect(faceCopy(locale, "creditworthiness", state).explain).not.toBe(
+          faceCopy(locale, "authenticator", state).explain,
+        );
+      }
     }
   });
 });

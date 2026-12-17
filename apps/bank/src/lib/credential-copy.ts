@@ -32,7 +32,12 @@ import { MESSAGES } from "./i18n/messages.js";
  * the other an identity, and a shared string would say the wrong thing about
  * one of them.
  */
-export type CredentialKind = "card" | "age" | "wero" | "authenticator";
+export type CredentialKind =
+  | "card"
+  | "age"
+  | "wero"
+  | "authenticator"
+  | "creditworthiness";
 
 /**
  * One issuance conversation — a kind plus the wallet it targets.
@@ -53,7 +58,8 @@ export type IssuanceFlavour =
   | "age-eudi"
   | "age-google"
   | "wero-eudi"
-  | "authenticator-eudi";
+  | "authenticator-eudi"
+  | "creditworthiness-eudi";
 
 /** The copy the issuance dialog needs, which differs by grammatical gender. */
 export interface IssuanceCopy {
@@ -155,6 +161,22 @@ export const FACE_COPY: Record<
           "The Sparkassen Authenticator is in your wallet and ready to use. You can add it again at any time.",
       },
     },
+    creditworthiness: {
+      none: {
+        badge: "Not in wallet",
+        explain:
+          "Add your proof of creditworthiness to your wallet to confirm your creditworthiness to landlords.",
+      },
+      offered: {
+        badge: "Being added…",
+        explain: "Confirm the offer in your wallet app.",
+      },
+      active: {
+        badge: "In wallet",
+        explain:
+          "Your proof of creditworthiness is in your wallet and ready to use. You can add it again at any time.",
+      },
+    },
   },
   de: {
     card: {
@@ -221,6 +243,22 @@ export const FACE_COPY: Record<
           "Der Sparkassen Authenticator ist in Ihrem Wallet und einsatzbereit. Sie können ihn jederzeit erneut hinzufügen.",
       },
     },
+    creditworthiness: {
+      none: {
+        badge: "Nicht im Wallet",
+        explain:
+          "Fügen Sie Ihren Bonitätsnachweis Ihrem Wallet hinzu, um Vermietern Ihre Bonität zu bestätigen.",
+      },
+      offered: {
+        badge: "Wird hinzugefügt…",
+        explain: "Bestätigen Sie das Angebot in Ihrer Wallet-App.",
+      },
+      active: {
+        badge: "Im Wallet",
+        explain:
+          "Ihr Bonitätsnachweis ist in Ihrem Wallet und einsatzbereit. Sie können ihn jederzeit erneut hinzufügen.",
+      },
+    },
   },
 };
 
@@ -283,6 +321,12 @@ export const DIALOG_COPY: Record<
       successBody: "The Sparkassen Authenticator is now in your wallet.",
       failureBody: "The Sparkassen Authenticator could not be added.",
     },
+    "creditworthiness-eudi": {
+      title: "Add proof of creditworthiness to wallet",
+      successTitle: "Proof of creditworthiness added",
+      successBody: "Your proof of creditworthiness is now in your wallet.",
+      failureBody: "The proof of creditworthiness could not be added.",
+    },
   },
   de: {
     "card-eudi": {
@@ -321,6 +365,12 @@ export const DIALOG_COPY: Record<
       successBody: "Der Sparkassen Authenticator ist jetzt in Ihrem Wallet.",
       failureBody:
         "Der Sparkassen Authenticator konnte nicht hinzugefügt werden.",
+    },
+    "creditworthiness-eudi": {
+      title: "Bonitätsnachweis zum Wallet hinzufügen",
+      successTitle: "Bonitätsnachweis hinzugefügt",
+      successBody: "Ihr Bonitätsnachweis ist jetzt in Ihrem Wallet.",
+      failureBody: "Der Bonitätsnachweis konnte nicht hinzugefügt werden.",
     },
   },
 };

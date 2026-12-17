@@ -763,6 +763,34 @@ The bank became a **verifier** here, for the first time. A customer presents a
   failing, `?dcapi=unsigned` is the first thing to try: it isolates the signature
   from everything else in the flow.
 
+## Creditworthiness proof
+
+A `dc+sd-jwt` credential (type id `creditworthiness`, vct
+`https://creds.digitallabor.dev/vct/creditworthiness`, 30 days) holding five
+booleans: `keine_negativmerkmale` and `einkommen_ueber_1000/2000/3500/5000`. It
+has no `sub` and no name. The values are **invented** demo data, one record per
+seeded customer in `CREDITWORTHINESS_BY_USER`
+(`src/lib/creditworthiness-issuance.ts`): anna true/true/true/true/false, ben
+true/true/true/false/false. Nothing derives them from the ledger.
+
+- **Route:** `POST /api/credentials/creditworthiness`, `withSession`, no body
+  parser (one format, nothing to choose, as with the authenticator route). The
+  answer is built by `creditworthinessIssuanceHttp`, so the route is wiring.
+- **Answers:** 200 `{ sessionId, offerUri, dcApiOffer }` (no `claims`: the
+  tile shows no values, by design); 409 `creditworthiness_data_missing` for a
+  customer with no record; 502 `foundry_unavailable`; 401 from `withSession`.
+- **Never** sends `offer_display` or `credential_response_display`; foundry
+  rejects both for any vct but the DPC's.
+- **Tile state:** `getCreditworthinessCredentialState` (`src/lib/queries.ts`),
+  the authenticator query with the new type id. Copy kind `creditworthiness`,
+  flavour `creditworthiness-eudi`; the face wordmark is
+  `credentialTiles.creditworthiness` in both catalogs.
+- **Face:** the authenticator's `card-object-auth` ground (`#EA0016`, stated
+  literally), `SparkasseLogo` top right, the wordmark top left, the holder's
+  name. No values on the face.
+- **Not verified:** the route and tile were compiled by `pnpm build` but not
+  opened in a browser, and no wallet has redeemed an offer.
+
 ## i18n
 
 A hand-rolled catalog under `src/lib/i18n/`. No library, no middleware, no URL

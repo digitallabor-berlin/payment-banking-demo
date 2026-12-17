@@ -97,6 +97,11 @@ export interface Messages {
   recentTransactions: string;
   showAll: string;
  };
+ /** Wordmarks printed on credential faces. */
+ credentialTiles: {
+  /** The creditworthiness proof's name, drawn top-left on its face. */
+  creditworthiness: string;
+ };
  /**
   * The two facts the Your details panel shows.
   *
