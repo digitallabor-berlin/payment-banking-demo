@@ -6,7 +6,10 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { env } from "../env.js";
 import * as schema from "./schema.js";
 
-export type Db = BetterSQLite3Database<typeof schema>;
+export type Db = BetterSQLite3Database<typeof schema> & {
+  /** Underlying handle, exposed so tests can close it before deleting its folder. */
+  $client: Database.Database;
+};
 
 const MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle");
 

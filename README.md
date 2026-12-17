@@ -11,10 +11,9 @@ issuer/verifier service where they talk to it.
   settles by debiting the bank over its REST API.
 - **`apps/ardav`** — ARD Videothek. A film catalogue (live from
   MediathekViewWeb, with optional TMDB posters and ratings) that asks for a
-  wallet age proof before playing a title rated 16 or older. It has no database
-  and does not use `foundry` yet: the age check still goes through the Silver
-  Bullet API and the wallet's answer is accepted without verification. See
-  [`apps/ardav/AGENTS.md`](apps/ardav/AGENTS.md).
+  wallet age proof before playing a title rated 16 or older. It has no database.
+  Its server asks `foundry` for the age proof and plays the film only on
+  `foundry`'s verified verdict. See [`apps/ardav/AGENTS.md`](apps/ardav/AGENTS.md).
 
 Design: [`docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md`](docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md)
 
@@ -32,10 +31,14 @@ Design: [`docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md`](doc
 pnpm install
 cp apps/bank/.env.example apps/bank/.env.local
 cp apps/merchant/.env.example apps/merchant/.env.local
+cp apps/ardav/.env.example apps/ardav/.env.local
 pnpm migrate
 pnpm seed
 pnpm dev          # bank on :3001, merchant on :3000, ardav on :3002
 ```
+
+Every app needs `FOUNDRY_ADMIN_KEY` in its `.env.local`; ardav exits at
+startup without it.
 
 Sign in at <http://localhost:3001/login> with **anna / demo1234** or
 **ben / demo1234**.
@@ -48,7 +51,7 @@ fixtures, which is how you return the demo to a clean state between runs.
 | Command | Effect |
 |---|---|
 | `pnpm dev` | Every app in parallel, prefixed output |
-| `pnpm build` | Production build of every app |
+| `pnpm build` | Production build of every app (each needs its required env, e.g. `FOUNDRY_ADMIN_KEY`; a placeholder is enough) |
 | `pnpm migrate` | Apply migrations to every app's database (ardav has none) |
 | `pnpm seed` | Reset every app's database to fixtures (ardav has none) |
 | `pnpm check` | Typecheck plus tests across the workspace |
@@ -107,12 +110,11 @@ anonymous until checkout, and the cart lives in the browser's `localStorage`.
 
 ### ARD Videothek environment
 
-ardav needs no `.env.local` to run: nothing is required.
-
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `PORT` | no | `3002` (`pnpm dev` and `pnpm start`) | Listen port |
-| `AGE_VERIFICATION_REQUEST_URL` | no | `https://silver-bullet-api.digitallabor.dev/api/requests/age-verification` | Endpoint the **browser** POSTs `{ requiredAge }` to for a signed OpenID4VP request |
+| `FOUNDRY_ADMIN_URL` | no | `http://127.0.0.1:9000` | foundry's **admin** listener — called by ardav's server only, never by the browser |
+| `FOUNDRY_ADMIN_KEY` | **yes** | — | Bearer token for foundry's admin API |
 | `TMDB_API_KEY` | no | — | Without it browse shows the built-in fallback list and search shows live titles with guessed ratings; with it browse is live and ratings come from TMDB first |
 
 Put real values in `apps/ardav/.env.local`, never in source.
@@ -120,9 +122,8 @@ Put real values in `apps/ardav/.env.local`, never in source.
 ### Building the image
 
 There is **one** `Dockerfile`, at the repository root, and it produces **one**
-image containing both apps. `apps/ardav` is **not in the image yet**, and the
-entrypoint does not accept it. The entrypoint argument selects which one a
-container runs. The build context is the repository root, because a pnpm
+image containing all three apps. The entrypoint argument (`bank`, `merchant` or
+`ardav`) selects which one a container runs. The build context is the repository root, because a pnpm
 workspace build needs the root manifests and the `packages/` sources. Use
 `podman` (docker is not installed here); the CLIs are drop-in for this
 Dockerfile.
@@ -138,16 +139,21 @@ podman run -d --name pbd-bank -p 3001:3001 \
 podman run -d --name pbd-merchant -p 3000:3000 \
   -e FOUNDRY_ADMIN_KEY=x -e BANK_API_KEY=x -e MERCHANT_NAME=Larder \
   payment-demo:dev merchant
+
+podman run -d --name pbd-ardav -p 3002:3002 \
+  -e FOUNDRY_ADMIN_KEY=x \
+  payment-demo:dev ardav
 ```
 
-The entrypoint defaults `PORT` (bank 3001, merchant 3000) and `DATABASE_PATH`
-(`/data/<app>.db`, the image's declared `VOLUME`) per app, so the two commands
-above need no further configuration. `env.ts` defaults `DATABASE_PATH` to a
+The entrypoint defaults `PORT` (bank 3001, merchant 3000, ardav 3002) and, for
+bank and merchant, `DATABASE_PATH` (`/data/<app>.db`, the image's declared
+`VOLUME`) per app, so the commands above need no further configuration. ardav
+has no database, so it gets no `DATABASE_PATH`. `env.ts` defaults `DATABASE_PATH` to a
 *relative* `./data/<app>.db`, which resolves under the app directory — owned by
 root and unwritable by the image's non-root user. An explicit value still wins,
 and the Kubernetes manifest sets both.
 
-Anything other than `bank` or `merchant` exits `64` (`EX_USAGE`) with a usage
+Anything other than `bank`, `merchant` or `ardav` exits `64` (`EX_USAGE`) with a usage
 message, rather than silently starting the wrong app.
 
 A local build on Apple Silicon produces an `arm64` image, useful for checking
@@ -233,3 +239,23 @@ Deliberate, documented in the design doc §2:
   opening several sessions for one `pending` order; whichever the user
   completes wins and the rest expire in `foundry`. Double-charging is
   prevented by the bank's `idempotency_key`, not by a schema constraint.
+
+Not deliberate, and still open:
+
+- **ardav's age check over the Digital Credentials API does not work
+  cross-device yet.** Tested 2026-12-04 against a local foundry: ardav's own
+  QR code verifies and plays the film, while the DC API request handed from
+  the desktop browser to a phone (the browser's own QR code) failed with a
+  wallet that supports it. The bank's DC API flow failed the same way in that
+  test. The cause is not diagnosed. Same-device works: browser and wallet on
+  one Android phone, with ardav opened through a tunnel whose origin is listed
+  in foundry's `verifier.dc_api_expected_origins` (without it, the relay
+  answers 502). Use ardav's QR code ("QR-Code anzeigen") for cross-device
+  meanwhile. Against the deployment (2026-12-07) a DC API age check did
+  verify, but whether that run was cross-device was not recorded.
+- **No return to the browser after a same-device QR or deep-link presentation.**
+  foundry answers the wallet's `direct_post` without a `redirect_uri`, so the
+  wallet stays open and the person switches back by hand. That affects ardav,
+  the bank and the shop alike, and was observed with s-you on iOS. It needs a
+  foundry change: see
+  [`docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md`](docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md).

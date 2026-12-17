@@ -1,10 +1,8 @@
 import { z } from "zod";
 
 const schema = z.object({
-  AGE_VERIFICATION_REQUEST_URL: z
-    .string()
-    .url()
-    .default("https://silver-bullet-api.digitallabor.dev/api/requests/age-verification"),
+  FOUNDRY_ADMIN_URL: z.string().url().default("http://127.0.0.1:9000"),
+  FOUNDRY_ADMIN_KEY: z.string().min(1),
   TMDB_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
 });
 

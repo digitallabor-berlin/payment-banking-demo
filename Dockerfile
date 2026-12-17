@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# One image, both apps. See
+# One image, all three apps (bank, merchant, ardav). See
 # docs/superpowers/specs/2026-08-06-kubernetes-deployment-design.md
 #
 # Build from the REPO ROOT as context: a pnpm workspace build needs the root
@@ -34,7 +34,7 @@ RUN pnpm install --frozen-lockfile
 # `next build` must not require real secrets, but env.ts validates at import
 # time. These placeholders never reach the runtime stage.
 #
-# EVERY no-default variable in EITHER app's env.ts must be listed here.
+# EVERY no-default variable in ANY app's env.ts must be listed here.
 # `**/.env.local` is dockerignored, so this block is the only thing satisfying
 # them during the build — and the failure is remote from its cause: page-data
 # collection imports env.ts transitively, so a missing entry surfaces as
@@ -46,7 +46,8 @@ ENV FOUNDRY_ADMIN_KEY=build-only \
     MERCHANT_PAYEE_ID=build-only \
     SESSION_SECRET=build-only-secret-0123456789012345678901234567890123
 RUN pnpm --filter @demo/bank run build \
-  && pnpm --filter @demo/merchant run build
+  && pnpm --filter @demo/merchant run build \
+  && pnpm --filter @demo/ardav run build
 
 # ---- runtime -------------------------------------------------------------
 FROM node:22-slim AS runtime
@@ -57,7 +58,7 @@ ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 WORKDIR /app
 
-# Both standalone trees, side by side, each copied verbatim into its own prefix.
+# The standalone trees, side by side, each copied verbatim into its own prefix.
 # NOT merged into a shared /app: each carries its own root-level node_modules
 # produced by Next's independent dependency trace, and COPY resolves an overlap
 # last-writer-wins per file -- a subtly missing traced file would surface as a
@@ -77,6 +78,11 @@ COPY --from=build /repo/apps/merchant/drizzle            /app/merchant/apps/merc
 # replaces never copied it, so every product image 404'd in a container.
 COPY --from=build /repo/apps/merchant/public             /app/merchant/apps/merchant/public
 
+# ardav has no database, so there is no drizzle/ to copy.
+COPY --from=build /repo/apps/ardav/.next/standalone      /app/ardav/
+COPY --from=build /repo/apps/ardav/.next/static          /app/ardav/apps/ardav/.next/static
+COPY --from=build /repo/apps/ardav/public                /app/ardav/apps/ardav/public
+
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 
 # `USER 1000` numerically, not `USER node`: with a NAME the kubelet cannot prove
@@ -88,9 +94,9 @@ RUN chmod +x /app/docker-entrypoint.sh \
 USER 1000
 
 VOLUME ["/data"]
-# bank 3001, merchant 3000. Documentation only; the manifest sets PORT.
-EXPOSE 3000 3001
+# bank 3001, merchant 3000, ardav 3002. Documentation only; the manifest sets PORT.
+EXPOSE 3000 3001 3002
 
-# Migrations AND seeding run at boot via src/instrumentation.ts, so there is no
-# migrate/seed step here.
+# bank and merchant run migrations AND seeding at boot via src/instrumentation.ts,
+# so there is no migrate/seed step here.
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
