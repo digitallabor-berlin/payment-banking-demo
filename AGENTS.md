@@ -2,7 +2,7 @@
 
 Instructions for AI agents working in this repository. Read this before making
 changes. Per-app specifics live in `apps/bank/AGENTS.md` and
-`apps/merchant/AGENTS.md` and `apps/ardav/AGENTS.md`.
+`apps/merchant/AGENTS.md`, `apps/ardav/AGENTS.md` and `apps/landlord/AGENTS.md`.
 
 ## What this is
 
@@ -31,15 +31,25 @@ memory. A real wallet has passed the QR path and the same-device DC API path on
 Android; the DC API path failed cross-device and is a known limitation (see
 Known-unverifiable).
 
+`apps/landlord` is the demo landlord of the creditworthiness proof: a German
+listing page whose panel asks the wallet for a Bonitätsnachweis (query id
+`creditworthiness`, claims `keine_negativmerkmale` and `einkommen_ueber_2000`,
+both required `=== true`). It has no database, drives `foundry` through
+`@demo/foundry-client` like ardav, keeps open checks in memory and exposes
+`onVerified` as the seam for a later document-signing step. It needs the
+credential type and its own origin in foundry's config, which belong to the bank
+plan, and no real wallet has answered it (see `apps/landlord/AGENTS.md`).
+
 ## Layout
 
 ```
-Dockerfile          ONE image containing bank, merchant and ardav
-docker-entrypoint.sh  Takes `bank`, `merchant` or `ardav`; anything else exits 64
+Dockerfile          ONE image containing bank, merchant, ardav and landlord
+docker-entrypoint.sh  Takes `bank`, `merchant`, `ardav` or `landlord`; anything else exits 64
 .dockerignore       Must live here, at the build-context root
 apps/bank/          Next.js 15, port 3001, English by default + German switcher
 apps/merchant/      Next.js 15, port 3000, English UI
 apps/ardav/         Next.js 15, port 3002, German UI, no database; verifies through foundry
+apps/landlord/      Next.js 15, port 3003, German UI, no database; creditworthiness check through foundry
 packages/foundry-client/   Typed client for foundry's admin API
 packages/ui/        Shared hooks + QrCanvas (NOT shared design tokens)
 docs/superpowers/specs/    Design spec — the source of truth
@@ -60,24 +70,32 @@ Run from the repo root. `pnpm`, never `npm`.
 
 | Command | Effect |
 | --- | --- |
-| `pnpm dev` | All three apps in parallel, prefixed output. ardav needs `apps/ardav/.env.local` with `FOUNDRY_ADMIN_KEY` and exits 1 at boot without it; whether `--parallel` then stops bank and merchant too was not measured |
-| `pnpm check` | `typecheck && test` across all 5 projects — **the gate** |
-| `pnpm migrate` | Apply migrations to both databases (ardav has none) |
-| `pnpm seed` | Reset both databases to fixtures (idempotent, destructive; ardav has none) |
-| `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav needs `FOUNDRY_ADMIN_KEY` (any placeholder) |
+| `pnpm dev` | All four apps in parallel, prefixed output. ardav and landlord each need `.env.local` with `FOUNDRY_ADMIN_KEY` and exit 1 at boot without it; whether `--parallel` then stops bank and merchant too was not measured |
+| `pnpm check` | `typecheck && test` across all 6 projects — **the gate** |
+| `pnpm migrate` | Apply migrations to both databases (ardav and landlord have none) |
+| `pnpm seed` | Reset both databases to fixtures (idempotent, destructive; ardav and landlord have none) |
+| `pnpm build` | Production build of every app. bank and merchant need their required env (the Dockerfile's build-stage placeholders); ardav and landlord need `FOUNDRY_ADMIN_KEY` (any placeholder) |
 
 `pnpm check` must be green before you claim work is done. Current baseline:
-**1642 tests** (1069 bank + 295 merchant + 225 ardav + 16 foundry-client + 37 ui),
-all five measured on 2026-12-17 with `pnpm check` in the container's scratch
-copy (a tar copy of the repo, installed with `--ignore-scripts`), after the
-creditworthiness proof's bank tasks. The bank measured 1069 against the 986
-carried before; the 83 difference is not reconciled per task here (the carried
-figure was never re-measured, and the creditworthiness tasks added only part of
-it). The other four projects match their earlier figures. The 1642 covers
-those five projects only, measured in a scratch copy that EXCLUDES
-`apps/landlord`: it was left out because the lockfile at that commit did not
-list it, so a `pnpm check` at the branch tip runs six projects and will report
-a different total.
+**1774 tests** (1069 bank + 295 merchant + 225 ardav + 16 foundry-client + 37 ui
++ 132 landlord). The first five were measured on 2026-12-17 with `pnpm check` in
+the container's scratch copy (a tar copy of the repo, installed with
+`--ignore-scripts`; typecheck of all six projects green then); the landlord's 132
+is its own suite measured later that day, after the redesign, and was not part
+of a repeated full `pnpm check`. The bank's 1069 is
+the figure measured earlier that day after the creditworthiness proof's bank
+tasks; the 83 difference to the 986 carried before was never reconciled per task.
+
+That was **1642** before the landlord, which added **132**, all in the new
+`apps/landlord`: 4 in `env.test.ts`, 16 in `lib/transport.test.ts` (copied from
+the merchant), 2 in `lib/creditworthiness-query.test.ts`, 17 in
+`lib/creditworthiness-verdict.test.ts`, 10 in `lib/check-store.test.ts`, 20 in
+`lib/checks.test.ts`, 30 in `lib/check-panel-state.test.ts`, 7 in
+`lib/check-copy.test.ts`, 9 in `lib/wallet-error.test.ts` and 17 in
+`app/api/creditworthiness-checks/route.test.ts`. 4+16+2+17+10+20+30+7+9+17 = 132
+= 1642 → 1774; the per-file counts are the landlord suite's own run. Nothing in `.tsx` or
+CSS is covered, so the panel, the listing page and the stylesheet rest on a
+browser check nobody has run; the checklist is in `apps/landlord/AGENTS.md`.
 
 That was **1552** before the final review's fix round, which added **7**, all in
 `apps/ardav` and measured in the scratch copy: +2 in `lib/age-check-store.test.ts`
@@ -1630,7 +1648,7 @@ them without reading the linked reasoning first.
   `PropertyCallbackInfo::This` were removed).
 
 - **There is ONE Dockerfile, at the repo root, producing ONE image for all
-  three apps.** The entrypoint takes `bank`, `merchant` or `ardav`. Its `pnpm install` runs
+  four apps.** The entrypoint takes `bank`, `merchant`, `ardav` or `landlord`. Its `pnpm install` runs
   *after* `COPY . .` on purpose: `.npmrc` sets `node-linker=hoisted`, so
   third-party packages hoist to the root `node_modules` but the `@demo/*`
   workspace links exist only in `apps/<app>/node_modules` (verified:
@@ -1644,6 +1662,12 @@ them without reading the linked reasoning first.
   already covered by the build-stage `ENV` block's placeholder. Built by the
   in-cluster Job and deployed at `https://ard-mediathek.digitallabor.dev` on
   2026-12-07 (see `apps/ardav/AGENTS.md`, "Deployed").
+
+  **`apps/landlord` is in the image too** (standalone tree at `/app/landlord/`,
+  port 3003, no database, no `public/`); `FOUNDRY_ADMIN_KEY` is covered by the
+  same build-stage placeholder. Nothing has built that image or applied it to
+  the cluster; the host `hausverwaltung-musterstadt.digitallabor.dev` exists only
+  after a merge to main (see `apps/landlord/AGENTS.md`).
 
 - **Adding a no-default env var means editing the Dockerfile's build-stage
   `ENV` block too.** `env.ts` validates at import time and `**/.env.local` is
