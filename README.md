@@ -14,6 +14,11 @@ issuer/verifier service where they talk to it.
   wallet age proof before playing a title rated 16 or older. It has no database.
   Its server asks `foundry` for the age proof and plays the film only on
   `foundry`'s verified verdict. See [`apps/ardav/AGENTS.md`](apps/ardav/AGENTS.md).
+- **`apps/landlord`** — Hausverwaltung Musterstadt. A listing page for a
+  fictional flat whose panel asks the wallet for a creditworthiness proof
+  (two yes/no statements) and confirms only on `foundry`'s verified verdict. It
+  has no database and German UI. See
+  [`apps/landlord/AGENTS.md`](apps/landlord/AGENTS.md).
 
 Design: [`docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md`](docs/superpowers/specs/2026-08-05-payment-banking-demo-design.md)
 
@@ -32,13 +37,14 @@ pnpm install
 cp apps/bank/.env.example apps/bank/.env.local
 cp apps/merchant/.env.example apps/merchant/.env.local
 cp apps/ardav/.env.example apps/ardav/.env.local
+cp apps/landlord/.env.example apps/landlord/.env.local
 pnpm migrate
 pnpm seed
-pnpm dev          # bank on :3001, merchant on :3000, ardav on :3002
+pnpm dev          # bank on :3001, merchant on :3000, ardav on :3002, landlord on :3003
 ```
 
-Every app needs `FOUNDRY_ADMIN_KEY` in its `.env.local`; ardav exits at
-startup without it.
+Every app needs `FOUNDRY_ADMIN_KEY` in its `.env.local`; ardav and landlord exit
+at startup without it.
 
 Sign in at <http://localhost:3001/login> with **anna / demo1234** or
 **ben / demo1234**.
@@ -52,8 +58,8 @@ fixtures, which is how you return the demo to a clean state between runs.
 |---|---|
 | `pnpm dev` | Every app in parallel, prefixed output |
 | `pnpm build` | Production build of every app (each needs its required env, e.g. `FOUNDRY_ADMIN_KEY`; a placeholder is enough) |
-| `pnpm migrate` | Apply migrations to every app's database (ardav has none) |
-| `pnpm seed` | Reset every app's database to fixtures (ardav has none) |
+| `pnpm migrate` | Apply migrations to every app's database (ardav and landlord have none) |
+| `pnpm seed` | Reset every app's database to fixtures (ardav and landlord have none) |
 | `pnpm check` | Typecheck plus tests across the workspace |
 
 ## Deployment contract
@@ -119,11 +125,22 @@ anonymous until checkout, and the cart lives in the browser's `localStorage`.
 
 Put real values in `apps/ardav/.env.local`, never in source.
 
+### Landlord environment
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `PORT` | no | `3003` (`pnpm dev` and `pnpm start`) | Listen port |
+| `FOUNDRY_ADMIN_URL` | no | `http://127.0.0.1:9000` | foundry's **admin** listener — called by the landlord's server only, never by the browser |
+| `FOUNDRY_ADMIN_KEY` | **yes** | — | Bearer token for foundry's admin API |
+
+The check needs the creditworthiness credential type in `foundry`'s config and
+the landlord's origin in `verifier.dc_api_expected_origins`.
+
 ### Building the image
 
 There is **one** `Dockerfile`, at the repository root, and it produces **one**
-image containing all three apps. The entrypoint argument (`bank`, `merchant` or
-`ardav`) selects which one a container runs. The build context is the repository root, because a pnpm
+image containing all four apps. The entrypoint argument (`bank`, `merchant`,
+`ardav` or `landlord`) selects which one a container runs. The build context is the repository root, because a pnpm
 workspace build needs the root manifests and the `packages/` sources. Use
 `podman` (docker is not installed here); the CLIs are drop-in for this
 Dockerfile.
@@ -143,17 +160,22 @@ podman run -d --name pbd-merchant -p 3000:3000 \
 podman run -d --name pbd-ardav -p 3002:3002 \
   -e FOUNDRY_ADMIN_KEY=x \
   payment-demo:dev ardav
+
+podman run -d --name pbd-landlord -p 3003:3003 \
+  -e FOUNDRY_ADMIN_KEY=x \
+  payment-demo:dev landlord
 ```
 
-The entrypoint defaults `PORT` (bank 3001, merchant 3000, ardav 3002) and, for
+The entrypoint defaults `PORT` (bank 3001, merchant 3000, ardav 3002, landlord
+3003) and, for
 bank and merchant, `DATABASE_PATH` (`/data/<app>.db`, the image's declared
 `VOLUME`) per app, so the commands above need no further configuration. ardav
-has no database, so it gets no `DATABASE_PATH`. `env.ts` defaults `DATABASE_PATH` to a
+and landlord have no database, so they get no `DATABASE_PATH`. `env.ts` defaults `DATABASE_PATH` to a
 *relative* `./data/<app>.db`, which resolves under the app directory — owned by
 root and unwritable by the image's non-root user. An explicit value still wins,
 and the Kubernetes manifest sets both.
 
-Anything other than `bank`, `merchant` or `ardav` exits `64` (`EX_USAGE`) with a usage
+Anything other than `bank`, `merchant`, `ardav` or `landlord` exits `64` (`EX_USAGE`) with a usage
 message, rather than silently starting the wrong app.
 
 A local build on Apple Silicon produces an `arm64` image, useful for checking
@@ -256,6 +278,6 @@ Not deliberate, and still open:
 - **No return to the browser after a same-device QR or deep-link presentation.**
   foundry answers the wallet's `direct_post` without a `redirect_uri`, so the
   wallet stays open and the person switches back by hand. That affects ardav,
-  the bank and the shop alike, and was observed with s-you on iOS. It needs a
+  the bank, the shop and the landlord alike, and was observed with s-you on iOS. It needs a
   foundry change: see
   [`docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md`](docs/foundry-requests/2026-12-04-vp-response-redirect-uri.md).
