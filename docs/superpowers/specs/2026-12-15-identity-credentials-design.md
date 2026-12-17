@@ -120,9 +120,12 @@ will accept the test PID, which is accepted.
 
 - `pid`: `format: dc+sd-jwt`, `vct: urn:eudi:pid:1` (the real one, by
   decision), `cryptographic_holder_binding: true`, display "Personalausweis
-  (PID)" (de-DE) / "Personal ID (PID)" (en-US), `background_color: "#EA0016"`,
-  white text. Claims `given_name`, `family_name`, `birthdate`,
-  `place_of_birth.locality`, `nationalities`, selectively disclosable.
+  (PID)" (de-DE) / "Personal ID (PID)" (en-US), `background_color: "#1F4E79"`,
+  white text, no logo: a PID is not a Sparkasse product, so it carries neither
+  the Sparkasse red nor its logo. The colours are those of the s-you fake-mode
+  PID (`SampleData.pidCredential`) that the app's UI tests issue. Claims
+  `given_name`, `family_name`, `birthdate`, `place_of_birth.locality`,
+  `nationalities`, selectively disclosable.
 - `bank-id`: `format: dc+sd-jwt`,
   `vct: https://creds.digitallabor.dev/vct/bank-id`, display "Bank-ID",
   dark background (`#262626`), white text, logo
