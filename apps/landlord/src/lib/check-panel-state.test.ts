@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { PollOutcome } from "@demo/ui";
+import {
+  isCheckTerminal,
+  pollsSession,
+  selectCheckAffordance,
+  selectCheckOutcome,
+  showsDcButton,
+  showsQr,
+  showsQrRecovery,
+  showsWalletLink,
+  type CheckAffordance,
+} from "./check-panel-state.js";
+import type { CheckStatus } from "./creditworthiness-verdict.js";
+
+const ALL: CheckAffordance[] = ["preparing", "dc-api", "recovery", "deep-link", "qr"];
+const dc = (transport: string) => ({ transport, openid4vpUri: null });
+const uri = { transport: "request_uri", openid4vpUri: "openid4vp://x" };
+const pending: CheckStatus = { state: "pending" };
+const verified: CheckStatus = { state: "verified" };
+const failedStatus: CheckStatus = { state: "failed", failureReason: "not_confirmed" };
+
+describe("selectCheckAffordance", () => {
+  it("is preparing without a session", () => {
+    expect(selectCheckAffordance(null, null, false)).toBe("preparing");
+    expect(selectCheckAffordance(null, null, true)).toBe("preparing");
+  });
+  it("offers the DC API button for a DC API session", () => {
+    expect(selectCheckAffordance(dc("dc_api_signed"), null, false)).toBe("dc-api");
+  });
+  it("treats unsigned DC API like signed", () => {
+    expect(selectCheckAffordance(dc("dc_api"), null, true)).toBe("dc-api");
+    expect(selectCheckAffordance(dc("dc_api"), "failed", true)).toBe("recovery");
+  });
+  it("offers QR recovery once the wallet failed", () => {
+    expect(selectCheckAffordance(dc("dc_api_signed"), "failed", false)).toBe("recovery");
+  });
+  it("offers the deep link on touch and the QR otherwise", () => {
+    expect(selectCheckAffordance(uri, null, true)).toBe("deep-link");
+    expect(selectCheckAffordance(uri, null, false)).toBe("qr");
+  });
+  it("keeps request_uri sessions on qr/deep-link although dcError is set", () => {
+    expect(selectCheckAffordance(uri, "failed", false)).toBe("qr");
+    expect(selectCheckAffordance(uri, "failed", true)).toBe("deep-link");
+  });
+});
+
+describe("affordance predicates", () => {
+  it("each answers true for its own affordance", () => {
+    expect(showsDcButton("dc-api")).toBe(true);
+    expect(showsQrRecovery("recovery")).toBe(true);
+    expect(showsWalletLink("deep-link")).toBe(true);
+    expect(showsQr("qr")).toBe(true);
+    expect(showsQr("deep-link")).toBe(true);
+  });
+  it("NEVER offers the wallet link without a QR beside it", () => {
+    for (const a of ALL) expect(!showsWalletLink(a) || showsQr(a)).toBe(true);
+  });
+  it("shows no QR where no URI exists", () => {
+    for (const a of ["preparing", "dc-api", "recovery"] as const) {
+      expect(showsQr(a)).toBe(false);
+    }
+  });
+});
+
+describe("isCheckTerminal", () => {
+  it("is true for verified and failed only", () => {
+    expect(isCheckTerminal(verified)).toBe(true);
+    expect(isCheckTerminal(failedStatus)).toBe(true);
+    expect(isCheckTerminal(pending)).toBe(false);
+  });
+});
+
+describe("selectCheckOutcome", () => {
+  it("fails when the start failed", () => {
+    expect(selectCheckOutcome(null, null, true)).toBe("failed");
+    expect(selectCheckOutcome(verified, null, true)).toBe("failed");
+  });
+  it("follows the status", () => {
+    expect(selectCheckOutcome(verified, null, false)).toBe("verified");
+    expect(selectCheckOutcome(failedStatus, null, false)).toBe("failed");
+  });
+  it("fails on poll timeout or failure", () => {
+    expect(selectCheckOutcome(pending, { status: "timeout" }, false)).toBe("failed");
+    const failed: PollOutcome<unknown> = { status: "failed", error: new Error("x") };
+    expect(selectCheckOutcome(pending, failed, false)).toBe("failed");
+  });
+  it("waits otherwise", () => {
+    expect(selectCheckOutcome(null, null, false)).toBe("waiting");
+    expect(selectCheckOutcome(pending, null, false)).toBe("waiting");
+    expect(selectCheckOutcome(pending, { status: "aborted" }, false)).toBe("waiting");
+  });
+  it("lets verified outrank a poll timeout", () => {
+    expect(selectCheckOutcome(verified, { status: "timeout" }, false)).toBe("verified");
+  });
+});
+
+describe("pollsSession", () => {
+  it("is false without a session", () => {
+    expect(pollsSession(null, null)).toBe(false);
+  });
+  it("polls a request_uri session even with dcError set, so the recovery session is watched", () => {
+    expect(pollsSession(uri, "Ein Fehler ist aufgetreten.")).toBe(true);
+  });
+  it("stops polling a DC API session once its wallet step failed, in both wire forms", () => {
+    for (const t of ["dc_api", "dc_api_signed"]) {
+      expect(pollsSession(dc(t), "Ein Fehler ist aufgetreten.")).toBe(false);
+    }
+  });
+  it("polls a DC API session whose wallet step has not failed", () => {
+    for (const t of ["dc_api", "dc_api_signed"]) {
+      expect(pollsSession(dc(t), null)).toBe(true);
+    }
+  });
+});
