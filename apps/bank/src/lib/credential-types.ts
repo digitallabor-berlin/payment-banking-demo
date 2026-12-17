@@ -137,6 +137,16 @@ export const PID_CREDENTIAL_TYPE_ID = "pid" satisfies CredentialTypeId;
 export const BANK_ID_CREDENTIAL_TYPE_ID = "bank-id" satisfies CredentialTypeId;
 
 /**
+ * The creditworthiness proof: five booleans about negative entries and monthly
+ * net income bands, resolving to
+ * `https://creds.digitallabor.dev/vct/creditworthiness` on foundry's side.
+ * Disjoint from the payment, age, authenticator and identity types: it moves no
+ * money, proves no age and logs nobody in.
+ */
+export const CREDITWORTHINESS_CREDENTIAL_TYPE_ID =
+ "creditworthiness" satisfies CredentialTypeId;
+
+/**
  * The two identity credentials. Disjoint from the payment, age and
  * authenticator types: neither moves money, attests an age alone, or logs in.
  */

@@ -5,6 +5,7 @@ import {
   AV_GOOGLE_CREDENTIAL_TYPE_ID,
   BANK_ID_CREDENTIAL_TYPE_ID,
   CARD_FORMAT_TYPE_IDS,
+  CREDITWORTHINESS_CREDENTIAL_TYPE_ID,
   DPC_CREDENTIAL_TYPE_ID,
   PAYMENT_CREDENTIAL_TYPE_IDS,
   PID_CREDENTIAL_TYPE_ID,
@@ -292,5 +293,18 @@ describe("identity credential type ids", () => {
       expect(isAgeCredentialType(typeId)).toBe(false);
       expect(isAuthenticatorCredentialType(typeId)).toBe(false);
     }
+  });
+});
+
+describe("creditworthiness credential type id", () => {
+  it("spells the id as foundry's admin API names it", () => {
+    expect(CREDITWORTHINESS_CREDENTIAL_TYPE_ID).toBe("creditworthiness");
+  });
+
+  it("is neither a payment, an age nor an authenticator type", () => {
+    const typeId = CREDITWORTHINESS_CREDENTIAL_TYPE_ID;
+    expect(isPaymentCredentialType(typeId)).toBe(false);
+    expect(isAgeCredentialType(typeId)).toBe(false);
+    expect(isAuthenticatorCredentialType(typeId)).toBe(false);
   });
 });
