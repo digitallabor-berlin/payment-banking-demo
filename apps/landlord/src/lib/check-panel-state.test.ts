@@ -6,6 +6,7 @@ import {
   selectCheckAffordance,
   selectCheckOutcome,
   selectCheckPhase,
+  selectRetryTransport,
   selectStartTransport,
   showsDcButton,
   showsQr,
@@ -131,6 +132,25 @@ describe("selectStartTransport", () => {
   it("asks for the QR transport while detection has not resolved", () => {
     expect(selectStartTransport(null, true, "signed")).toBe("request_uri");
     expect(selectStartTransport(null, false, "signed")).toBe("request_uri");
+  });
+});
+
+describe("selectRetryTransport", () => {
+  it("falls back to the QR transport after a failed DC API start", () => {
+    expect(selectRetryTransport("dc_api_signed", true, true, true, "signed")).toBe("request_uri");
+    expect(selectRetryTransport("dc_api", true, true, true, "unsigned")).toBe("request_uri");
+  });
+  it("re-selects by device after a failed QR start", () => {
+    expect(selectRetryTransport("request_uri", true, true, true, "signed")).toBe("dc_api_signed");
+    expect(selectRetryTransport("request_uri", true, true, false, "signed")).toBe("request_uri");
+  });
+  it("re-selects by device when the start did not fail (wallet step or check failed)", () => {
+    expect(selectRetryTransport("dc_api_signed", false, true, true, "signed")).toBe("dc_api_signed");
+    expect(selectRetryTransport("dc_api", false, true, true, "unsigned")).toBe("dc_api");
+    expect(selectRetryTransport("dc_api_signed", false, true, false, "signed")).toBe("request_uri");
+  });
+  it("re-selects by device when nothing was requested yet", () => {
+    expect(selectRetryTransport(null, true, true, true, "signed")).toBe("dc_api_signed");
   });
 });
 

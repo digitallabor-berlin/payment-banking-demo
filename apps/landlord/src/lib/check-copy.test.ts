@@ -20,7 +20,7 @@ describe("fixed copy", () => {
       company: "Hausverwaltung Musterstadt",
       wordmark: ["Hausverwaltung", "Musterstadt"],
       pageTitle: "3-Zimmer-Wohnung, Lindenstraße 12 – Hausverwaltung Musterstadt",
-      nav: ["Mietangebote", "Über uns", "Kontakt"],
+      tagline: "Ihre Hausverwaltung seit 1987",
       footerAddress: "Marktplatz 3 · Musterstadt",
       footerHours: "Sprechzeiten Mo–Fr 9–17 Uhr",
     });

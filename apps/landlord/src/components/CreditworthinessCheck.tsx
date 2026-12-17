@@ -17,6 +17,7 @@ import {
   selectCheckAffordance,
   selectCheckOutcome,
   selectCheckPhase,
+  selectRetryTransport,
   selectStartTransport,
   showsDcButton,
   showsQr,
@@ -51,8 +52,9 @@ interface PollSnapshot {
  * are shown is decided in `lib/check-panel-state.ts`.
  *
  * @param dcApiForm which DC API request form to ask for, from `?dcapi=`.
- * @param onVerified called at most once, when the server reports the check as
- *   verified. "Erneut versuchen" starts a new check directly and re-arms it.
+ * @param onVerified called when the server reports the check as verified. It
+ *   fires once per check: "Erneut versuchen" starts a new check, and that
+ *   check's verdict calls it again.
  */
 export const CreditworthinessCheck = ({
   dcApiForm,
@@ -72,6 +74,9 @@ export const CreditworthinessCheck = ({
   const [dcSubmitted, setDcSubmitted] = useState(false);
   const [poll, setPoll] = useState<PollSnapshot | null>(null);
   const startInFlight = useRef(false);
+  // The transport the latest start asked for; a retry after a failed DC API
+  // start must not ask for it again.
+  const lastRequested = useRef<PresentationTransport | null>(null);
   const reported = useRef(false);
   // Bumped on every reset, so a request still running for the previous check
   // cannot write its result into the next one.
@@ -80,25 +85,26 @@ export const CreditworthinessCheck = ({
   const startCheck = useCallback(async (transport: PresentationTransport) => {
     if (startInFlight.current) return;
     startInFlight.current = true;
+    lastRequested.current = transport;
     const current = generation.current;
-    let started: CheckStart | null = null;
+    let startedSession: CheckStart | null = null;
     try {
       const response = await fetch("/api/creditworthiness-checks", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ transport }),
       });
-      if (response.ok) started = (await response.json()) as CheckStart;
+      if (response.ok) startedSession = (await response.json()) as CheckStart;
     } catch {
-      started = null;
+      startedSession = null;
     }
     if (generation.current !== current) return;
     startInFlight.current = false;
-    if (started) {
+    if (startedSession) {
       // The snapshot belongs to the session being replaced; only the new
       // session's poll may decide the outcome.
       setPoll(null);
-      setSession(started);
+      setSession(startedSession);
     } else {
       setStartFailed(true);
     }
@@ -119,6 +125,21 @@ export const CreditworthinessCheck = ({
   const handleStart = () => {
     setStarted(true);
     void startCheck(selectStartTransport(dcSupported, isTouch, dcApiForm));
+  };
+
+  const handleRetry = () => {
+    const transport = selectRetryTransport(lastRequested.current, startFailed, dcSupported, isTouch, dcApiForm);
+    generation.current += 1;
+    startInFlight.current = false;
+    reported.current = false;
+    setSession(null);
+    setStartFailed(false);
+    setDcError(null);
+    setDcBusy(false);
+    setDcSubmitted(false);
+    setPoll(null);
+    setStarted(true);
+    void startCheck(transport);
   };
 
   const handleDcApiClick = async () => {
@@ -156,19 +177,6 @@ export const CreditworthinessCheck = ({
   // routing back to the wallet button that just failed (check-panel-state.ts).
   const handleShowQr = () => {
     void startCheck("request_uri");
-  };
-
-  const handleRetry = () => {
-    generation.current += 1;
-    startInFlight.current = false;
-    reported.current = false;
-    setSession(null);
-    setStartFailed(false);
-    setDcError(null);
-    setDcBusy(false);
-    setDcSubmitted(false);
-    setPoll(null);
-    handleStart();
   };
 
   const dcPending = dcBusy || dcSubmitted;

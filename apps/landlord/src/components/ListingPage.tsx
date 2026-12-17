@@ -28,11 +28,7 @@ export const ListingPage = ({ dcApiForm }: { dcApiForm: DcApiForm }) => {
       <header className="site-header">
         <div className="site-header-inner">
           <Logo />
-          <ul className="site-nav">
-            {SITE.nav.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          <p className="site-tagline">{SITE.tagline}</p>
         </div>
       </header>
 
@@ -61,7 +57,7 @@ export const ListingPage = ({ dcApiForm }: { dcApiForm: DcApiForm }) => {
         </section>
 
         <div className="content-grid">
-          <div className="check-column">
+          <div>
             {verified ? (
               <section className="check-card check-card-confirmed" role="status" aria-labelledby="confirmed-heading">
                 <div className="check-card-head">

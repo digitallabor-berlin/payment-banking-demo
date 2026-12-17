@@ -27,6 +27,31 @@ export function selectStartTransport(
 }
 
 /**
+ * Chooses the transport for "Erneut versuchen".
+ *
+ * @param lastRequested the transport the previous start asked for, or null if
+ *   none was started.
+ * @param startFailed whether creating that session failed at the server.
+ * @param dcSupported see `selectStartTransport`.
+ * @param isTouch see `selectStartTransport`.
+ * @param form see `selectStartTransport`.
+ * @returns `request_uri` when a DC API start just failed, so the applicant
+ *   reaches the QR code instead of looping on the same failure; otherwise the
+ *   device-based choice of `selectStartTransport`, which also covers a retry
+ *   after a failed wallet step or a failed or expired check.
+ */
+export function selectRetryTransport(
+  lastRequested: PresentationTransport | null,
+  startFailed: boolean,
+  dcSupported: boolean | null,
+  isTouch: boolean,
+  form: DcApiForm,
+): PresentationTransport {
+  if (startFailed && lastRequested !== null && isDcApiTransport(lastRequested)) return "request_uri";
+  return selectStartTransport(dcSupported, isTouch, form);
+}
+
+/**
  * What the check panel offers the applicant for starting the wallet step.
  * `preparing` = no session yet; `dc-api` = same-device wallet button;
  * `recovery` = the DC API wallet failed, offer a fresh QR session;
