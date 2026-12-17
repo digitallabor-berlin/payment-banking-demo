@@ -53,7 +53,7 @@ table and never persists one — it only forwards a `credential_id` string.
 
 - `credentials.credentialTypeId` is the type discriminator:
   `com.emvco.dpc.card | sparkassencard | wero | sparkassen_auth | av |
-  av-sparkasse | pid | bank-id`, **defaulting to the DPC**. The default is what made migration `0001`'s backfill automatic and kept
+  av-sparkasse | pid | bank-id | creditworthiness`, **defaulting to the DPC**. The default is what made migration `0001`'s backfill automatic and kept
   the eight pre-existing `insert(credentials)` sites compiling. The cost is real:
   an insert that *forgets* the field silently becomes a payment credential, so
   `startAvIssuance` names its type explicitly and a test asserts it, and
@@ -383,7 +383,7 @@ covered.
 **Neither map is keyed by credential type id, and that is the point.** They are
 keyed by what the copy actually varies with:
 
-- `CredentialKind` (`card | age | wero`) for the face. One tile shows one badge
+- `CredentialKind` (`card | age | wero | authenticator | creditworthiness`) for the face. One tile shows one badge
   for all of its formats, so there is nothing for a format to disagree about.
   Keying by type id would duplicate every card string in both locales and let
   the two drift for no reason a user could observe. `wero` is a kind of its own
@@ -766,7 +766,8 @@ The bank became a **verifier** here, for the first time. A customer presents a
 ## Creditworthiness proof
 
 A `dc+sd-jwt` credential (type id `creditworthiness`, vct
-`https://creds.digitallabor.dev/vct/creditworthiness`, 30 days) holding five
+`https://creds.digitallabor.dev/vct/creditworthiness`, 30 days: `validity_seconds:
+2592000` in dl-infra-k8s `foundry/foundry_config.yml`, entry `creditworthiness`) holding five
 booleans: `keine_negativmerkmale` and `einkommen_ueber_1000/2000/3500/5000`. It
 has no `sub` and no name. The values are **invented** demo data, one record per
 seeded customer in `CREDITWORTHINESS_BY_USER`
@@ -789,7 +790,11 @@ true/true/true/false/false. Nothing derives them from the ledger.
   literally), `SparkasseLogo` top right, the wordmark top left, the holder's
   name. No values on the face.
 - **Not verified:** the route and tile were compiled by `pnpm build` but not
-  opened in a browser, and no wallet has redeemed an offer.
+  opened in a browser, and no wallet has redeemed an offer. No foundry
+  reachable from here declares `creditworthiness` yet: the dl-infra-k8s branch
+  `develop/creditworthiness-proof` is unpushed and sits on the unrolled
+  `feature/identity-credentials`. The 409 and 502 answers were never called over
+  HTTP; only the unit tests of `creditworthinessIssuanceHttp` cover them.
 
 ## i18n
 

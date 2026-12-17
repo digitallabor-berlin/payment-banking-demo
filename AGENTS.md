@@ -73,7 +73,11 @@ copy (a tar copy of the repo, installed with `--ignore-scripts`), after the
 creditworthiness proof's bank tasks. The bank measured 1069 against the 986
 carried before; the 83 difference is not reconciled per task here (the carried
 figure was never re-measured, and the creditworthiness tasks added only part of
-it). The other four projects match their earlier figures.
+it). The other four projects match their earlier figures. The 1642 covers
+those five projects only, measured in a scratch copy that EXCLUDES
+`apps/landlord`: it was left out because the lockfile at that commit did not
+list it, so a `pnpm check` at the branch tip runs six projects and will report
+a different total.
 
 That was **1552** before the final review's fix round, which added **7**, all in
 `apps/ardav` and measured in the scratch copy: +2 in `lib/age-check-store.test.ts`
@@ -1388,7 +1392,7 @@ them without reading the linked reasoning first.
 
 - **The copy maps are keyed by what the copy varies with, NOT by credential type
   id.** `FACE_COPY` is keyed by `CredentialKind`
-  (`card | age | wero | authenticator`) because
+  (`card | age | wero | authenticator | creditworthiness`) because
   one tile shows one badge for all of its formats; `DIALOG_COPY` is keyed by
   `IssuanceFlavour`
   (`card-eudi | card-google | age-eudi | age-google | wero-eudi |
@@ -1418,7 +1422,7 @@ them without reading the linked reasoning first.
 - **A `credentials` row needs neither a card nor a `credential_id`.**
   `credentialTypeId`
   (`com.emvco.dpc.card | sparkassencard | wero | sparkassen_auth | av |
-  av-sparkasse | pid | bank-id`)
+  av-sparkasse | pid | bank-id | creditworthiness`)
   is the discriminator and defaults to the DPC type, so an insert that forgets
   it silently becomes a payment credential. `processPayment` refuses anything
   that is not a *payment* row with a card — three independent ways, one of which
