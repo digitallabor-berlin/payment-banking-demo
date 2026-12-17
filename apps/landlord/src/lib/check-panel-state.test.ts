@@ -118,39 +118,36 @@ describe("pollsSession", () => {
 });
 
 describe("selectStartTransport", () => {
-  it("asks for the QR transport on a desktop even when the DC API exists", () => {
-    expect(selectStartTransport(true, false, "signed")).toBe("request_uri");
-    expect(selectStartTransport(true, false, "unsigned")).toBe("request_uri");
+  it("asks for the DC API on every browser that has it, in the requested form", () => {
+    expect(selectStartTransport(true, "signed")).toBe("dc_api_signed");
+    expect(selectStartTransport(true, "unsigned")).toBe("dc_api");
   });
-  it("asks for the DC API on a touch device that has it, in the requested form", () => {
-    expect(selectStartTransport(true, true, "signed")).toBe("dc_api_signed");
-    expect(selectStartTransport(true, true, "unsigned")).toBe("dc_api");
-  });
-  it("asks for the QR transport on a touch device without the DC API", () => {
-    expect(selectStartTransport(false, true, "signed")).toBe("request_uri");
+  it("asks for the QR transport when the DC API is not supported", () => {
+    expect(selectStartTransport(false, "signed")).toBe("request_uri");
+    expect(selectStartTransport(false, "unsigned")).toBe("request_uri");
   });
   it("asks for the QR transport while detection has not resolved", () => {
-    expect(selectStartTransport(null, true, "signed")).toBe("request_uri");
-    expect(selectStartTransport(null, false, "signed")).toBe("request_uri");
+    expect(selectStartTransport(null, "signed")).toBe("request_uri");
+    expect(selectStartTransport(null, "unsigned")).toBe("request_uri");
   });
 });
 
 describe("selectRetryTransport", () => {
   it("falls back to the QR transport after a failed DC API start", () => {
-    expect(selectRetryTransport("dc_api_signed", true, true, true, "signed")).toBe("request_uri");
-    expect(selectRetryTransport("dc_api", true, true, true, "unsigned")).toBe("request_uri");
+    expect(selectRetryTransport("dc_api_signed", true, true, "signed")).toBe("request_uri");
+    expect(selectRetryTransport("dc_api", true, true, "unsigned")).toBe("request_uri");
   });
-  it("re-selects by device after a failed QR start", () => {
-    expect(selectRetryTransport("request_uri", true, true, true, "signed")).toBe("dc_api_signed");
-    expect(selectRetryTransport("request_uri", true, true, false, "signed")).toBe("request_uri");
+  it("tries the DC API again after a failed QR start when the browser supports it", () => {
+    expect(selectRetryTransport("request_uri", true, true, "signed")).toBe("dc_api_signed");
+    expect(selectRetryTransport("request_uri", true, false, "signed")).toBe("request_uri");
   });
-  it("re-selects by device when the start did not fail (wallet step or check failed)", () => {
-    expect(selectRetryTransport("dc_api_signed", false, true, true, "signed")).toBe("dc_api_signed");
-    expect(selectRetryTransport("dc_api", false, true, true, "unsigned")).toBe("dc_api");
-    expect(selectRetryTransport("dc_api_signed", false, true, false, "signed")).toBe("request_uri");
+  it("re-selects by support when the start did not fail (wallet step or check failed)", () => {
+    expect(selectRetryTransport("dc_api_signed", false, true, "signed")).toBe("dc_api_signed");
+    expect(selectRetryTransport("dc_api", false, true, "unsigned")).toBe("dc_api");
+    expect(selectRetryTransport("dc_api_signed", false, false, "signed")).toBe("request_uri");
   });
-  it("re-selects by device when nothing was requested yet", () => {
-    expect(selectRetryTransport(null, true, true, true, "signed")).toBe("dc_api_signed");
+  it("re-selects by support when nothing was requested yet", () => {
+    expect(selectRetryTransport(null, true, true, "signed")).toBe("dc_api_signed");
   });
 });
 

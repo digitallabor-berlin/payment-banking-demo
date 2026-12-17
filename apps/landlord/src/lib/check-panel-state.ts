@@ -5,25 +5,18 @@ import { isDcApiTransport, selectTransport, type DcApiForm, type PresentationTra
 /**
  * Chooses the transport for a check the applicant has just started.
  *
- * The DC API is asked for only on a touch device, where the wallet opens on the
- * same device. On a desktop the browser would hand a DC API request to a phone
- * through its own cross-device flow, which failed with a real wallet (root
- * AGENTS.md, Known-unverifiable), so the desktop gets the QR code that s-you
- * scans directly.
+ * The DC API is asked for on every browser that supports it, touch or not; a
+ * desktop browser hands the request to the wallet through its own flow. Without
+ * DC API support the QR transport is used.
  *
  * @param dcSupported the `useDcApiSupport` result; null while detection has not
  *   resolved, which counts as unsupported.
- * @param isTouch whether the primary pointer is coarse.
  * @param form the DC API wire form from `?dcapi=`; ignored for `request_uri`.
- * @returns `dc_api_signed` (or `dc_api` for the unsigned form) only when the
- *   DC API is supported AND the device is touch; `request_uri` otherwise.
+ * @returns `dc_api_signed` (or `dc_api` for the unsigned form) when the DC API
+ *   is supported; `request_uri` otherwise.
  */
-export function selectStartTransport(
-  dcSupported: boolean | null,
-  isTouch: boolean,
-  form: DcApiForm,
-): PresentationTransport {
-  return selectTransport(dcSupported === true && isTouch, form);
+export function selectStartTransport(dcSupported: boolean | null, form: DcApiForm): PresentationTransport {
+  return selectTransport(dcSupported === true, form);
 }
 
 /**
@@ -33,22 +26,20 @@ export function selectStartTransport(
  *   none was started.
  * @param startFailed whether creating that session failed at the server.
  * @param dcSupported see `selectStartTransport`.
- * @param isTouch see `selectStartTransport`.
  * @param form see `selectStartTransport`.
  * @returns `request_uri` when a DC API start just failed, so the applicant
  *   reaches the QR code instead of looping on the same failure; otherwise the
- *   device-based choice of `selectStartTransport`, which also covers a retry
- *   after a failed wallet step or a failed or expired check.
+ *   choice of `selectStartTransport`, which also covers a retry after a failed
+ *   wallet step or a failed or expired check.
  */
 export function selectRetryTransport(
   lastRequested: PresentationTransport | null,
   startFailed: boolean,
   dcSupported: boolean | null,
-  isTouch: boolean,
   form: DcApiForm,
 ): PresentationTransport {
   if (startFailed && lastRequested !== null && isDcApiTransport(lastRequested)) return "request_uri";
-  return selectStartTransport(dcSupported, isTouch, form);
+  return selectStartTransport(dcSupported, form);
 }
 
 /**

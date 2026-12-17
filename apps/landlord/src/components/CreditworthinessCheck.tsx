@@ -42,8 +42,8 @@ interface PollSnapshot {
  * two confirmations through foundry.
  *
  * Nothing is requested on mount. The start button creates one check on the
- * landlord's server, with the transport chosen at that click: the DC API only
- * on a touch device that supports it, the QR transport otherwise. On the DC API
+ * landlord's server, with the transport chosen at that click: the DC API when
+ * the browser supports it, the QR transport otherwise. On the DC API
  * path the request object is then already in state when the wallet button is
  * pressed, so that second click reaches `invokeDcGet` without an `await`. The
  * panel polls the check; only a `verified` status from the server calls
@@ -124,11 +124,11 @@ export const CreditworthinessCheck = ({
   // `startCheck`'s in-flight ref turns a double click into one POST.
   const handleStart = () => {
     setStarted(true);
-    void startCheck(selectStartTransport(dcSupported, isTouch, dcApiForm));
+    void startCheck(selectStartTransport(dcSupported, dcApiForm));
   };
 
   const handleRetry = () => {
-    const transport = selectRetryTransport(lastRequested.current, startFailed, dcSupported, isTouch, dcApiForm);
+    const transport = selectRetryTransport(lastRequested.current, startFailed, dcSupported, dcApiForm);
     generation.current += 1;
     startInFlight.current = false;
     reported.current = false;
