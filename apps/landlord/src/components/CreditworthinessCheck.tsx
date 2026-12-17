@@ -204,7 +204,7 @@ export const CreditworthinessCheck = ({
       {showsDcButton(affordance) && (
         <button type="button" className="btn btn-primary" onClick={handleDcApiClick} disabled={dcPending}>
           {dcPending && <Loader2 className="spinner" aria-hidden="true" />}
-          {dcPending ? "Wird verifiziert…" : CHECK_COPY.dcButton}
+          {dcPending ? CHECK_COPY.verifying : CHECK_COPY.dcButton}
         </button>
       )}
 

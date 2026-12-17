@@ -9,12 +9,12 @@ interface ErrorLike {
 }
 
 /**
- * Turns whatever the wallet step threw into the German text the failed panel
- * shows: browser unsupported, cancelled or refused by the wallet, or a generic
- * failure. Every variant ends with the error's name, message, code and stack.
+ * Turns whatever the wallet step threw into the German text shown in the
+ * recovery area above "QR-Code anzeigen" (not on the failed face): browser
+ * unsupported, cancelled or refused by the wallet, or a generic failure. Every variant ends with the error's name, message, code and stack.
  *
  * @param err the thrown value; need not be an Error
- * @returns the message for the failed panel
+ * @returns the message for the recovery area
  */
 export function describeWalletError(err: unknown): string {
   const e: ErrorLike = typeof err === "object" && err !== null ? err : {};

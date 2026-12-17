@@ -26,3 +26,9 @@ describe("fixed copy", () => {
     ]);
   });
 });
+
+describe("CHECK_COPY.verifying", () => {
+  it("is the German busy label shown while the wallet is open", () => {
+    expect(CHECK_COPY.verifying).toBe("Wird verifiziert…");
+  });
+});

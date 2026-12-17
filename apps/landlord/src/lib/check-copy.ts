@@ -12,6 +12,7 @@ export const CHECK_COPY = {
   intro:
     "Bevor wir Ihnen den Mietvertrag schicken, benötigen wir nur zwei Angaben aus Ihrer Wallet: dass keine Negativmerkmale vorliegen und dass Ihr monatliches Nettoeinkommen über 2.000 € liegt.",
   preparing: "Nachweis wird vorbereitet…",
+  verifying: "Wird verifiziert…",
   dcButton: "Bonität nachweisen",
   scanQr: "Scannen Sie diesen Code mit der Wallet-App auf Ihrem Smartphone.",
   openInWallet: "In Wallet öffnen",
