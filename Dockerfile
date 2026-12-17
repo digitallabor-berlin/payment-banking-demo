@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# One image, all three apps (bank, merchant, ardav). See
+# One image, all four apps (bank, merchant, ardav, landlord). See
 # docs/superpowers/specs/2026-08-06-kubernetes-deployment-design.md
 #
 # Build from the REPO ROOT as context: a pnpm workspace build needs the root
@@ -47,7 +47,8 @@ ENV FOUNDRY_ADMIN_KEY=build-only \
     SESSION_SECRET=build-only-secret-0123456789012345678901234567890123
 RUN pnpm --filter @demo/bank run build \
   && pnpm --filter @demo/merchant run build \
-  && pnpm --filter @demo/ardav run build
+  && pnpm --filter @demo/ardav run build \
+  && pnpm --filter @demo/landlord run build
 
 # ---- runtime -------------------------------------------------------------
 FROM node:22-slim AS runtime
@@ -83,6 +84,10 @@ COPY --from=build /repo/apps/ardav/.next/standalone      /app/ardav/
 COPY --from=build /repo/apps/ardav/.next/static          /app/ardav/apps/ardav/.next/static
 COPY --from=build /repo/apps/ardav/public                /app/ardav/apps/ardav/public
 
+# landlord has no database and no public/ directory, so it copies neither.
+COPY --from=build /repo/apps/landlord/.next/standalone   /app/landlord/
+COPY --from=build /repo/apps/landlord/.next/static       /app/landlord/apps/landlord/.next/static
+
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 
 # `USER 1000` numerically, not `USER node`: with a NAME the kubelet cannot prove
@@ -94,8 +99,8 @@ RUN chmod +x /app/docker-entrypoint.sh \
 USER 1000
 
 VOLUME ["/data"]
-# bank 3001, merchant 3000, ardav 3002. Documentation only; the manifest sets PORT.
-EXPOSE 3000 3001 3002
+# bank 3001, merchant 3000, ardav 3002, landlord 3003. Documentation only; the manifest sets PORT.
+EXPOSE 3000 3001 3002 3003
 
 # bank and merchant run migrations AND seeding at boot via src/instrumentation.ts,
 # so there is no migrate/seed step here.
