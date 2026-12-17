@@ -1,6 +1,30 @@
 import type { PollOutcome } from "@demo/ui";
 import type { CheckStatus } from "./creditworthiness-verdict.js";
-import { isDcApiTransport } from "./transport.js";
+import { isDcApiTransport, selectTransport, type DcApiForm, type PresentationTransport } from "./transport.js";
+
+/**
+ * Chooses the transport for a check the applicant has just started.
+ *
+ * The DC API is asked for only on a touch device, where the wallet opens on the
+ * same device. On a desktop the browser would hand a DC API request to a phone
+ * through its own cross-device flow, which failed with a real wallet (root
+ * AGENTS.md, Known-unverifiable), so the desktop gets the QR code that s-you
+ * scans directly.
+ *
+ * @param dcSupported the `useDcApiSupport` result; null while detection has not
+ *   resolved, which counts as unsupported.
+ * @param isTouch whether the primary pointer is coarse.
+ * @param form the DC API wire form from `?dcapi=`; ignored for `request_uri`.
+ * @returns `dc_api_signed` (or `dc_api` for the unsigned form) only when the
+ *   DC API is supported AND the device is touch; `request_uri` otherwise.
+ */
+export function selectStartTransport(
+  dcSupported: boolean | null,
+  isTouch: boolean,
+  form: DcApiForm,
+): PresentationTransport {
+  return selectTransport(dcSupported === true && isTouch, form);
+}
 
 /**
  * What the check panel offers the applicant for starting the wallet step.
@@ -55,7 +79,7 @@ export function pollsSession(session: PanelSessionLike | null, dcError: string |
   return session !== null && !(dcError !== null && isDcApiTransport(session.transport));
 }
 
-/** True when the same-device "Bonität nachweisen" wallet button is shown. */
+/** True when the same-device "Wallet öffnen" button is shown. */
 export const showsDcButton = (a: CheckAffordance): boolean => a === "dc-api";
 
 /** True when the "QR-Code anzeigen" recovery button is shown. */
@@ -105,4 +129,27 @@ export function selectCheckOutcome(
   if (status?.state === "failed") return "failed";
   if (poll?.status === "timeout" || poll?.status === "failed") return "failed";
   return "waiting";
+}
+
+/**
+ * The panel's face: the start button, the running check, or a final face.
+ * `idle` = nothing requested yet; `running` = a check was started and has no
+ * outcome yet (preparing, QR, wallet button or waiting).
+ */
+export type CheckPhase = "idle" | "running" | "verified" | "failed";
+
+/**
+ * Reduces whether the applicant has started the check and its outcome to the
+ * panel's face.
+ *
+ * @param started whether the start button was pressed for the current check;
+ *   "Erneut versuchen" starts the next check directly, so it stays true.
+ * @param outcome the result of `selectCheckOutcome`.
+ * @returns `verified` or `failed` whenever the outcome says so, even if
+ *   `started` is false, so a decided outcome is never hidden behind the start
+ *   button; otherwise `running` once started and `idle` before.
+ */
+export function selectCheckPhase(started: boolean, outcome: CheckOutcome): CheckPhase {
+  if (outcome !== "waiting") return outcome;
+  return started ? "running" : "idle";
 }

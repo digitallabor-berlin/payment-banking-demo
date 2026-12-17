@@ -10,12 +10,14 @@ import {
   useStatusPoll,
   type PollOutcome,
 } from "@demo/ui";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2, ShieldCheck } from "lucide-react";
 import {
   isCheckTerminal,
   pollsSession,
   selectCheckAffordance,
   selectCheckOutcome,
+  selectCheckPhase,
+  selectStartTransport,
   showsDcButton,
   showsQr,
   showsQrRecovery,
@@ -24,15 +26,10 @@ import {
 import { CHECK_COPY, checkFailureMessage } from "@/lib/check-copy.js";
 import type { CheckStart } from "@/lib/checks.js";
 import type { CheckStatus } from "@/lib/creditworthiness-verdict.js";
-import {
-  presentationProtocolFor,
-  selectTransport,
-  type DcApiForm,
-  type PresentationTransport,
-} from "@/lib/transport.js";
+import { presentationProtocolFor, type DcApiForm, type PresentationTransport } from "@/lib/transport.js";
 import { DC_NOT_SUPPORTED, describeWalletError } from "@/lib/wallet-error.js";
 
-const QR_DARK = "#0c1428";
+const QR_DARK = "#0b3a46";
 
 interface PollSnapshot {
   value: CheckStatus | null;
@@ -43,17 +40,19 @@ interface PollSnapshot {
  * The inline creditworthiness check panel: asks the applicant's wallet for the
  * two confirmations through foundry.
  *
- * Mounting starts one check on the landlord's server as soon as DC API
- * detection has resolved, so a DC API request object is already in state when
- * "Bonität nachweisen" is pressed and a QR is on screen at once. The panel then
- * polls the check; only a `verified` status from the server calls `onVerified`,
- * never the wallet merely answering. The browser sees only the state and the
- * failure reason, never what was confirmed. Which action is offered and what
- * the outcome is are decided in `lib/check-panel-state.ts`.
+ * Nothing is requested on mount. The start button creates one check on the
+ * landlord's server, with the transport chosen at that click: the DC API only
+ * on a touch device that supports it, the QR transport otherwise. On the DC API
+ * path the request object is then already in state when the wallet button is
+ * pressed, so that second click reaches `invokeDcGet` without an `await`. The
+ * panel polls the check; only a `verified` status from the server calls
+ * `onVerified`, never the wallet merely answering. The browser sees only the
+ * state and the failure reason, never what was confirmed. Which face and action
+ * are shown is decided in `lib/check-panel-state.ts`.
  *
  * @param dcApiForm which DC API request form to ask for, from `?dcapi=`.
  * @param onVerified called at most once, when the server reports the check as
- *   verified. "Erneut versuchen" starts a new check and does not re-arm it.
+ *   verified. "Erneut versuchen" starts a new check directly and re-arms it.
  */
 export const CreditworthinessCheck = ({
   dcApiForm,
@@ -65,6 +64,7 @@ export const CreditworthinessCheck = ({
   const dcSupported = useDcApiSupport("get", presentationProtocolFor(dcApiForm));
   const isTouch = useIsTouch();
 
+  const [started, setStarted] = useState(false);
   const [session, setSession] = useState<CheckStart | null>(null);
   const [startFailed, setStartFailed] = useState(false);
   const [dcError, setDcError] = useState<string | null>(null);
@@ -104,14 +104,8 @@ export const CreditworthinessCheck = ({
     }
   }, []);
 
-  // No cleanup that cancels the request: StrictMode's second run must find the
-  // first one still in flight rather than abandon it (one POST per page visit).
-  useEffect(() => {
-    if (dcSupported === null || session !== null || startFailed) return;
-    void startCheck(selectTransport(dcSupported, dcApiForm));
-  }, [dcSupported, session, startFailed, dcApiForm, startCheck]);
-
   const result = selectCheckOutcome(poll?.value ?? null, poll?.outcome ?? null, startFailed);
+  const phase = selectCheckPhase(started, result);
 
   useEffect(() => {
     if (result !== "verified" || reported.current) return;
@@ -120,6 +114,12 @@ export const CreditworthinessCheck = ({
   }, [result, onVerified]);
 
   const affordance = selectCheckAffordance(session, dcError, isTouch);
+
+  // `startCheck`'s in-flight ref turns a double click into one POST.
+  const handleStart = () => {
+    setStarted(true);
+    void startCheck(selectStartTransport(dcSupported, isTouch, dcApiForm));
+  };
 
   const handleDcApiClick = async () => {
     if (!session) return;
@@ -168,16 +168,22 @@ export const CreditworthinessCheck = ({
     setDcBusy(false);
     setDcSubmitted(false);
     setPoll(null);
+    handleStart();
   };
 
   const dcPending = dcBusy || dcSubmitted;
 
-  if (result === "failed") {
+  if (phase === "failed") {
     const status = poll?.value;
     const reason = status?.state === "failed" ? status.failureReason : "foundry_unavailable";
     return (
-      <section className="panel" role="alert">
-        <h2>{CHECK_COPY.failedHeading}</h2>
+      <section className="check-card check-card-failed" role="alert" aria-labelledby="check-heading">
+        <div className="check-card-head">
+          <span className="check-icon">
+            <CircleAlert aria-hidden="true" />
+          </span>
+          <h2 id="check-heading">{CHECK_COPY.failedHeading}</h2>
+        </div>
         <p>{checkFailureMessage(reason)}</p>
         <button type="button" className="btn btn-primary" onClick={handleRetry}>
           {CHECK_COPY.retry}
@@ -187,14 +193,28 @@ export const CreditworthinessCheck = ({
   }
 
   return (
-    <section className="panel">
+    <section className="check-card" aria-labelledby="check-heading">
       {session && pollsSession(session, dcError) && (
         <CheckPoll key={session.id} id={session.id} onUpdate={setPoll} />
       )}
-      <h2>{CHECK_COPY.heading}</h2>
-      <p>{CHECK_COPY.intro}</p>
+      <div className="check-card-head">
+        <span className="check-icon">
+          <ShieldCheck aria-hidden="true" />
+        </span>
+        <h2 id="check-heading">{CHECK_COPY.heading}</h2>
+      </div>
 
-      {affordance === "preparing" && (
+      {phase === "idle" && (
+        <>
+          <p>{CHECK_COPY.lead}</p>
+          <button type="button" className="btn btn-primary" onClick={handleStart}>
+            {CHECK_COPY.start}
+          </button>
+          <p className="fine-print">{CHECK_COPY.privacyNote}</p>
+        </>
+      )}
+
+      {phase === "running" && affordance === "preparing" && (
         <p className="status-line" role="status">
           <Loader2 className="spinner" aria-hidden="true" />
           {CHECK_COPY.preparing}

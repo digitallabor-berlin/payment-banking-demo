@@ -5,6 +5,8 @@ import {
   pollsSession,
   selectCheckAffordance,
   selectCheckOutcome,
+  selectCheckPhase,
+  selectStartTransport,
   showsDcButton,
   showsQr,
   showsQrRecovery,
@@ -111,5 +113,40 @@ describe("pollsSession", () => {
     for (const t of ["dc_api", "dc_api_signed"]) {
       expect(pollsSession(dc(t), null)).toBe(true);
     }
+  });
+});
+
+describe("selectStartTransport", () => {
+  it("asks for the QR transport on a desktop even when the DC API exists", () => {
+    expect(selectStartTransport(true, false, "signed")).toBe("request_uri");
+    expect(selectStartTransport(true, false, "unsigned")).toBe("request_uri");
+  });
+  it("asks for the DC API on a touch device that has it, in the requested form", () => {
+    expect(selectStartTransport(true, true, "signed")).toBe("dc_api_signed");
+    expect(selectStartTransport(true, true, "unsigned")).toBe("dc_api");
+  });
+  it("asks for the QR transport on a touch device without the DC API", () => {
+    expect(selectStartTransport(false, true, "signed")).toBe("request_uri");
+  });
+  it("asks for the QR transport while detection has not resolved", () => {
+    expect(selectStartTransport(null, true, "signed")).toBe("request_uri");
+    expect(selectStartTransport(null, false, "signed")).toBe("request_uri");
+  });
+});
+
+describe("selectCheckPhase", () => {
+  it("is idle until the applicant starts the check", () => {
+    expect(selectCheckPhase(false, "waiting")).toBe("idle");
+  });
+  it("is running once started and while the outcome is open", () => {
+    expect(selectCheckPhase(true, "waiting")).toBe("running");
+  });
+  it("shows the final faces once the outcome is decided", () => {
+    expect(selectCheckPhase(true, "verified")).toBe("verified");
+    expect(selectCheckPhase(true, "failed")).toBe("failed");
+  });
+  it("never hides a decided outcome behind the start button", () => {
+    expect(selectCheckPhase(false, "verified")).toBe("verified");
+    expect(selectCheckPhase(false, "failed")).toBe("failed");
   });
 });
