@@ -99,6 +99,12 @@ describe("pidClaims", () => {
       family_name: "Schmidt",
       birthdate: "1988-04-12",
       place_of_birth: { locality: "Hamburg" },
+      address: {
+        street_address: "Lindenweg 5",
+        postal_code: "20095",
+        locality: "Hamburg",
+        country: "DE",
+      },
       nationalities: ["DE"],
     });
   });
@@ -120,12 +126,15 @@ describe("pidClaims", () => {
     expect(pidClaims({ ...userRow("user_anna"), givenName: blank })).toBeNull();
   });
 
-  it("ignores the address, which a PID does not carry", () => {
-    const anna = userRow("user_anna");
-    expect(
-      pidClaims({ ...anna, streetAddress: null, postalCode: null }),
-    ).toEqual(pidClaims(anna));
-  });
+  it.each(["streetAddress", "postalCode", "locality", "country"] as const)(
+    "leaves the whole address out when %s is missing",
+    (field) => {
+      const anna = userRow("user_anna");
+      const { address: _address, ...rest } = pidClaims(anna) ?? {};
+      expect(pidClaims({ ...anna, [field]: null })).toEqual(rest);
+      expect(pidClaims({ ...anna, [field]: " " })).toEqual(rest);
+    },
+  );
 });
 
 describe("bankIdClaims", () => {

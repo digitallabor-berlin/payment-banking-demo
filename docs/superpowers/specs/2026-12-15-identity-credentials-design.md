@@ -60,9 +60,17 @@ poll `GET /api/credentials/[id]/status` works unchanged.
     "family_name": "Schmidt",
     "birthdate": "1988-04-12",
     "place_of_birth": { "locality": "Hamburg" },
+    "address": {
+      "street_address": "Lindenweg 5",
+      "postal_code": "20095",
+      "locality": "Hamburg",
+      "country": "DE"
+    },
     "nationalities": ["DE"]
   }
   ```
+
+  `address` is optional: it is left out when the stored address is incomplete.
 
 ### `POST /api/credentials/bank-id`
 
@@ -125,7 +133,7 @@ will accept the test PID, which is accepted.
   the Sparkasse red nor its logo. The colours are those of the s-you fake-mode
   PID (`SampleData.pidCredential`) that the app's UI tests issue. Claims
   `given_name`, `family_name`, `birthdate`, `place_of_birth.locality`,
-  `nationalities`, selectively disclosable.
+  `address.*` (optional), `nationalities`, selectively disclosable.
 - `bank-id`: `format: dc+sd-jwt`,
   `vct: https://creds.digitallabor.dev/vct/bank-id`, display "Bank-ID",
   dark background (`#262626`), white text, logo

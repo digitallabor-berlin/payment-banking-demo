@@ -28,13 +28,40 @@ function isFilled(value: string | null): value is string {
 }
 
 /**
+ * The `address` claim shared by the PID and the Bank-ID.
+ *
+ * @param user A `users` row; only the four address columns are read.
+ * @returns `{ street_address, postal_code, locality, country }` with the values
+ *   passed through verbatim, or `null` when any of them is NULL, empty or
+ *   whitespace-only.
+ */
+function addressClaim(user: User): Record<string, string> | null {
+  const { streetAddress, postalCode, locality, country } = user;
+  if (
+    !isFilled(streetAddress) ||
+    !isFilled(postalCode) ||
+    !isFilled(locality) ||
+    !isFilled(country)
+  ) {
+    return null;
+  }
+  return {
+    street_address: streetAddress,
+    postal_code: postalCode,
+    locality,
+    country,
+  };
+}
+
+/**
  * The PID claims for a customer, in the shape foundry's `pid` type declares:
- * `given_name`, `family_name`, `birthdate`, `place_of_birth.locality` and
+ * `given_name`, `family_name`, `birthdate`, `place_of_birth.locality`,
+ * `address.{street_address, postal_code, locality, country}` and
  * `nationalities` (an array built from the one stored nationality).
  *
- * @param user A `users` row. Only the columns listed above are read; the
- *   address may be missing.
- * @returns The claims object, or `null` when any column the PID needs is NULL,
+ * @param user A `users` row. The address is optional in a PID: when any part
+ *   of it is missing, the whole `address` claim is left out.
+ * @returns The claims object, or `null` when any other column is NULL,
  *   empty or whitespace-only. Values are passed through verbatim (not trimmed),
  *   so non-ASCII characters reach foundry as UTF-8 rather than transliterated.
  */
@@ -49,11 +76,13 @@ export function pidClaims(user: User): Record<string, unknown> | null {
   ) {
     return null;
   }
+  const address = addressClaim(user);
   return {
     given_name: givenName,
     family_name: familyName,
     birthdate,
     place_of_birth: { locality: placeOfBirth },
+    ...(address && { address }),
     nationalities: [nationality],
   };
 }
@@ -70,24 +99,13 @@ export function pidClaims(user: User): Record<string, unknown> | null {
  *   NULL, empty or whitespace-only. Values are passed through verbatim.
  */
 export function bankIdClaims(user: User): Record<string, unknown> | null {
-  const {
-    givenName,
-    familyName,
-    birthdate,
-    streetAddress,
-    postalCode,
-    locality,
-    country,
-    nationality,
-  } = user;
+  const { givenName, familyName, birthdate, nationality } = user;
+  const address = addressClaim(user);
   if (
     !isFilled(givenName) ||
     !isFilled(familyName) ||
     !isFilled(birthdate) ||
-    !isFilled(streetAddress) ||
-    !isFilled(postalCode) ||
-    !isFilled(locality) ||
-    !isFilled(country) ||
+    address === null ||
     !isFilled(nationality)
   ) {
     return null;
@@ -96,12 +114,7 @@ export function bankIdClaims(user: User): Record<string, unknown> | null {
     given_name: givenName,
     family_name: familyName,
     birthdate,
-    address: {
-      street_address: streetAddress,
-      postal_code: postalCode,
-      locality,
-      country,
-    },
+    address,
     nationalities: [nationality],
   };
 }
